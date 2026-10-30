@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
+import java.util.List;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -186,8 +187,11 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         grid.addView(rightCol);
         panel.addView(grid);
 
-        // 3. Media Player Widget
-        buildMediaWidget();
+        // 3. Media Player Widget: Only displayed dynamically when active audio/media playback is detected
+        String mediaSource = getActiveMediaSource();
+        if (mediaSource != null) {
+            buildMediaWidget(mediaSource);
+        }
 
         // 4. Bottom Action Row
         LinearLayout row = new LinearLayout(activity);
@@ -265,7 +269,41 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         return card;
     }
 
-    private void buildMediaWidget() {
+    private String getActiveMediaSource() {
+        AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null || !am.isMusicActive()) {
+            return null;
+        }
+
+        // Detect active app source via AudioPlaybackConfiguration (API 26+)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                List<android.media.AudioPlaybackConfiguration> configs = am.getActivePlaybackConfigurations();
+                if (configs != null) {
+                    for (android.media.AudioPlaybackConfiguration config : configs) {
+                        try {
+                            java.lang.reflect.Method getClientUid = config.getClass().getDeclaredMethod("getClientUid");
+                            getClientUid.setAccessible(true);
+                            int uid = (int) getClientUid.invoke(config);
+                            if (uid > 10000) {
+                                String[] pkgs = activity.getPackageManager().getPackagesForUid(uid);
+                                if (pkgs != null && pkgs.length > 0) {
+                                    android.content.pm.ApplicationInfo ai = activity.getPackageManager().getApplicationInfo(pkgs[0], 0);
+                                    CharSequence label = activity.getPackageManager().getApplicationLabel(ai);
+                                    if (label != null && label.length() > 0) {
+                                        return label.toString();
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return "Audio Playing";
+    }
+
+    private void buildMediaWidget(String sourceName) {
         LinearLayout widget = new LinearLayout(activity);
         widget.setOrientation(LinearLayout.HORIZONTAL);
         widget.setGravity(Gravity.CENTER_VERTICAL);
@@ -287,9 +325,6 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(10), 0, dp(6), 0);
 
-        AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
-        boolean musicActive = am != null && am.isMusicActive();
-
         TextView title = new TextView(activity);
         title.setText("Now Playing");
         title.setTextColor(0xFFFFFFFF);
@@ -298,7 +333,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         texts.addView(title);
 
         mediaSubtitleText = new TextView(activity);
-        mediaSubtitleText.setText(musicActive ? "Audio Playing" : "Background Music");
+        mediaSubtitleText.setText(sourceName);
         mediaSubtitleText.setTextColor(0x8AFFFFFF);
         mediaSubtitleText.setTextSize(10);
         texts.addView(mediaSubtitleText);
@@ -309,7 +344,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.addView(createButton(ID_PREV, 0, "⏮", 28));
 
-        mediaPlayBtn = createButton(ID_PLAY, 0, musicActive ? "❚❚" : "▶", 34);
+        mediaPlayBtn = createButton(ID_PLAY, 0, "❚❚", 34);
         LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(34), dp(34));
         playLp.setMargins(dp(6), 0, dp(6), 0);
         mediaPlayBtn.setLayoutParams(playLp);

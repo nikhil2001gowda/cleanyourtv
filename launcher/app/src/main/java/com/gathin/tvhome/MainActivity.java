@@ -239,6 +239,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** vpn_pill: the VPN shown as its own pill (btnVpn) instead of a badge in the network pill. Off with top_menu. */
     private boolean vpnPill;
     private TextView btnVpn;
+    private WeatherFetcher weatherFetcher;
+    private TextView weatherIcon, weatherTemp, weatherCondition, weatherLocation;
     /** The VpnBadge pill state btnVpn shows, so a refresh that changes nothing does not restyle it. */
     private int vpnPillState = VpnBadge.PILL_HIDDEN;
     /** icon_only_vpn: the VPN pill is a round lock button; off, it keeps the plain glass look saved here. */
@@ -539,6 +541,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!cfg.dockTitle) hero.setVisibility(View.GONE);
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
+        if (clockBlock != null) {
+            GradientDrawable tvosBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x331E1E26, 0x2414141A}
+            );
+            tvosBg.setCornerRadius(20 * density);
+            tvosBg.setStroke((int) (1 * density), 0x33FFFFFF);
+            clockBlock.setBackground(tvosBg);
+        }
+        weatherIcon = findViewById(R.id.weatherIcon);
+        weatherTemp = findViewById(R.id.weatherTemp);
+        weatherCondition = findViewById(R.id.weatherCondition);
+        weatherLocation = findViewById(R.id.weatherLocation);
+        weatherFetcher = new WeatherFetcher(this);
         greetingColor = greeting.getCurrentTextColor();
         if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
         if (cfg.headerWhite) {
@@ -1317,6 +1333,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             getIntent().removeExtra("EXTRA_CLEAR_CACHE");
             clearCacheAndOptimize();
         }
+        if (weatherFetcher != null) {
+            weatherFetcher.updateWeather(this::applyWeather);
+        }
+    }
+
+    private void applyWeather(String temp, String condition, String icon, String location) {
+        if (isFinishing() || isDestroyed()) return;
+        if (weatherTemp != null) weatherTemp.setText(temp);
+        if (weatherCondition != null) weatherCondition.setText(condition);
+        if (weatherIcon != null) weatherIcon.setText(icon);
+        if (weatherLocation != null) weatherLocation.setText(location);
     }
 
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
