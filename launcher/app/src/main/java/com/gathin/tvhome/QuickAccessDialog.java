@@ -1,11 +1,17 @@
 package com.gathin.tvhome;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
@@ -52,7 +58,21 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
     private final boolean rtl;
     private final PopupWindow popup;
     private final LinearLayout panel;
+    private static class ActiveMediaInfo {
+        final String title;
+        final String subtitle;
+        final boolean isPlaying;
+        final MediaController controller;
 
+        ActiveMediaInfo(String title, String subtitle, boolean isPlaying, MediaController controller) {
+            this.title = title;
+            this.subtitle = subtitle;
+            this.isPlaying = isPlaying;
+            this.controller = controller;
+        }
+    }
+
+    private ActiveMediaInfo activeMedia;
     private TextView dndStatusText;
     private TextView timerStatusText;
     private TextView mediaSubtitleText;
@@ -188,9 +208,9 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         panel.addView(grid);
 
         // 3. Media Player Widget: Only displayed dynamically when active audio/media playback is detected
-        String mediaSource = getActiveMediaSource();
-        if (mediaSource != null) {
-            buildMediaWidget(mediaSource);
+        activeMedia = getActiveMediaInfo();
+        if (activeMedia != null) {
+            buildMediaWidget(activeMedia);
         }
 
         // 4. Bottom Action Row
@@ -269,13 +289,46 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         return card;
     }
 
-    private String getActiveMediaSource() {
+    private ActiveMediaInfo getActiveMediaInfo() {
+        try {
+            MediaSessionManager msm = (MediaSessionManager) activity.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (msm != null) {
+                ComponentName cn = new ComponentName(activity, GuardRevival.class);
+                List<MediaController> controllers = msm.getActiveSessions(cn);
+                if (controllers != null && !controllers.isEmpty()) {
+                    for (MediaController mc : controllers) {
+                        PlaybackState state = mc.getPlaybackState();
+                        if (state != null && (state.getState() == PlaybackState.STATE_PLAYING || state.getState() == PlaybackState.STATE_BUFFERING)) {
+                            MediaMetadata mm = mc.getMetadata();
+                            String trackTitle = mm != null ? mm.getString(MediaMetadata.METADATA_KEY_TITLE) : null;
+                            String artist = mm != null ? mm.getString(MediaMetadata.METADATA_KEY_ARTIST) : null;
+                            String appName = null;
+                            try {
+                                ApplicationInfo ai = activity.getPackageManager().getApplicationInfo(mc.getPackageName(), 0);
+                                appName = activity.getPackageManager().getApplicationLabel(ai).toString();
+                            } catch (Throwable ignored) {}
+
+                            String title = !TextUtils.isEmpty(trackTitle) ? trackTitle : "Now Playing";
+                            String subtitle = !TextUtils.isEmpty(artist) ? (artist + (appName != null ? " · " + appName : ""))
+                                    : (appName != null ? appName : "Audio Playing");
+                            return new ActiveMediaInfo(title, subtitle, true, mc);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // Fallback: AudioManager playback check
         AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
-        if (am == null || !am.isMusicActive()) {
-            return null;
+        if (am != null && am.isMusicActive()) {
+            String source = getActiveAudioSource(am);
+            return new ActiveMediaInfo("Now Playing", source, true, null);
         }
 
-        // Detect active app source via AudioPlaybackConfiguration (API 26+)
+        return null;
+    }
+
+    private String getActiveAudioSource(AudioManager am) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
                 List<android.media.AudioPlaybackConfiguration> configs = am.getActivePlaybackConfigurations();
@@ -288,7 +341,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
                             if (uid > 10000) {
                                 String[] pkgs = activity.getPackageManager().getPackagesForUid(uid);
                                 if (pkgs != null && pkgs.length > 0) {
-                                    android.content.pm.ApplicationInfo ai = activity.getPackageManager().getApplicationInfo(pkgs[0], 0);
+                                    ApplicationInfo ai = activity.getPackageManager().getApplicationInfo(pkgs[0], 0);
                                     CharSequence label = activity.getPackageManager().getApplicationLabel(ai);
                                     if (label != null && label.length() > 0) {
                                         return label.toString();
@@ -303,7 +356,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         return "Audio Playing";
     }
 
-    private void buildMediaWidget(String sourceName) {
+    private void buildMediaWidget(ActiveMediaInfo info) {
         LinearLayout widget = new LinearLayout(activity);
         widget.setOrientation(LinearLayout.HORIZONTAL);
         widget.setGravity(Gravity.CENTER_VERTICAL);
@@ -326,16 +379,20 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         texts.setPadding(dp(10), 0, dp(6), 0);
 
         TextView title = new TextView(activity);
-        title.setText("Now Playing");
+        title.setText(info.title);
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(12);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(UiFont.get(activity, R.string.font_medium));
         texts.addView(title);
 
         mediaSubtitleText = new TextView(activity);
-        mediaSubtitleText.setText(sourceName);
+        mediaSubtitleText.setText(info.subtitle);
         mediaSubtitleText.setTextColor(0x8AFFFFFF);
         mediaSubtitleText.setTextSize(10);
+        mediaSubtitleText.setSingleLine(true);
+        mediaSubtitleText.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(mediaSubtitleText);
         widget.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -344,7 +401,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.addView(createButton(ID_PREV, 0, "⏮", 28));
 
-        mediaPlayBtn = createButton(ID_PLAY, 0, "❚❚", 34);
+        mediaPlayBtn = createButton(ID_PLAY, 0, info.isPlaying ? "❚❚" : "▶", 34);
         LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(34), dp(34));
         playLp.setMargins(dp(6), 0, dp(6), 0);
         mediaPlayBtn.setLayoutParams(playLp);
@@ -402,16 +459,39 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
             return;
         }
         if (id == ID_PREV || id == ID_NEXT) {
-            sendMediaKey(id == ID_PREV ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : KeyEvent.KEYCODE_MEDIA_NEXT);
+            if (activeMedia != null && activeMedia.controller != null) {
+                if (id == ID_PREV) activeMedia.controller.getTransportControls().skipToPrevious();
+                else activeMedia.controller.getTransportControls().skipToNext();
+            } else {
+                sendMediaKey(id == ID_PREV ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : KeyEvent.KEYCODE_MEDIA_NEXT);
+            }
             return;
         }
         if (id == ID_PLAY) {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-            AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
-            boolean active = am != null && !am.isMusicActive();
+            boolean willPlay = true;
+            if (activeMedia != null && activeMedia.controller != null) {
+                PlaybackState state = activeMedia.controller.getPlaybackState();
+                if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
+                    activeMedia.controller.getTransportControls().pause();
+                    willPlay = false;
+                } else {
+                    activeMedia.controller.getTransportControls().play();
+                    willPlay = true;
+                }
+            } else {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+                willPlay = am != null && !am.isMusicActive();
+            }
             TextView tv = (TextView) ((ViewGroup) mediaPlayBtn).getChildAt(0);
-            if (tv != null) tv.setText(active ? "❚❚" : "▶");
-            if (mediaSubtitleText != null) mediaSubtitleText.setText(active ? "Audio Playing" : "Paused");
+            if (tv != null) tv.setText(willPlay ? "❚❚" : "▶");
+            if (mediaSubtitleText != null) {
+                if (activeMedia != null && !TextUtils.isEmpty(activeMedia.subtitle)) {
+                    mediaSubtitleText.setText(activeMedia.subtitle + (willPlay ? "" : " (Paused)"));
+                } else {
+                    mediaSubtitleText.setText(willPlay ? "Audio Playing" : "Paused");
+                }
+            }
             return;
         }
         close();
