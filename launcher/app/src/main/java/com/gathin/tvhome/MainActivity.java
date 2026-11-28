@@ -631,22 +631,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // still follows the dock.
         if (!cfg.dockTitle) hero.setVisibility(View.GONE);
         greeting = findViewById(R.id.greeting);
-        clockBlock = findViewById(R.id.leftBlock);
-        View topBarCard = findViewById(R.id.topBarCard);
-        if (topBarCard != null) {
-            GradientDrawable tvosBg = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0xCC0B101B, 0xBD0E1525}
-            );
-            tvosBg.setCornerRadius(22 * density);
-            tvosBg.setStroke((int) (1 * density), 0x36FFFFFF);
-            topBarCard.setBackground(tvosBg);
+        clockBlock = findViewById(R.id.topBarCard);
+        if (clockBlock != null) {
+            float opRatio = cfg.dockOpacity / 100f;
+            int edgeAlpha = Math.max(16, Math.min(255, Math.round(cfg.dockOpacity * 0.7f)));
+            GradientDrawable tvosBg;
+            if (cfg.dockGlass) {
+                int topAlpha = Math.max(4, Math.round(0x38 * opRatio));
+                int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
+                tvosBg = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{(topAlpha << 24) | 0x00FFFFFF, (botAlpha << 24) | 0x00FFFFFF}
+                );
+            } else {
+                int alpha = Math.max(0, Math.min(255, Math.round(cfg.dockOpacity * 2.55f)));
+                int fill = (alpha << 24) | 0x141416;
+                tvosBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill, fill});
+            }
+            tvosBg.setCornerRadius(24 * density);
+            tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
+            clockBlock.setBackground(tvosBg);
             View weatherPill = findViewById(R.id.weatherWidget);
             if (weatherPill != null) {
                 GradientDrawable pillBg = new GradientDrawable();
-                pillBg.setColor(0x18FFFFFF);
+                pillBg.setColor(0x22FFFFFF);
                 pillBg.setCornerRadius(100 * density);
-                pillBg.setStroke((int) (1 * density), 0x28FFFFFF);
+                pillBg.setStroke(Math.max(1, Math.round(density)), 0x33FFFFFF);
                 weatherPill.setBackground(pillBg);
             }
         }
