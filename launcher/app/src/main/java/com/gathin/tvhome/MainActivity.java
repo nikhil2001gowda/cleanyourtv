@@ -153,6 +153,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private RecyclerView grid;
     private FrameLayout root;
     private WallpaperPlayer wallpaperPlayer;
+    private OnlineWallpaperFetcher onlineWallpaperFetcher;
+    private ImageView onlineWallpaperView;
     private boolean hasWallpaper = false;
     private int currentFocusColor = 0xFF1E293B;
     private GlassView glass;
@@ -546,7 +548,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // the theme's background, so launch looks the same.
         getWindow().setBackgroundDrawable(null);
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
-        hasWallpaper = cfg.wallpaperEnabled && !cfg.wallpapers.isEmpty();
+        hasWallpaper = false;
 
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
@@ -555,16 +557,51 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (festive) glass.setAccent(festival.accentColor());
         ambient = findViewById(R.id.ambient);
         ambient.forceHasOverlappingRendering(false);
-        ambientGlow = cfg.ambientGlow && !hasWallpaper;
+        ambientGlow = cfg.ambientGlow;
         glowSnap = cfg.glowSnap;
         appGlow = cfg.appGlow;
-        if (!ambientGlow || hasWallpaper) {
+        if (!ambientGlow) {
             ambient.setVisibility(View.GONE);
             ambient.setAlpha(0f);
         }
-        if (hasWallpaper) {
-            sky.setVisibility(View.GONE);
-        }
+        onlineWallpaperView = new ImageView(this);
+        onlineWallpaperView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        onlineWallpaperView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        onlineWallpaperView.setVisibility(View.GONE);
+        int wpIdx = ambient != null ? root.indexOfChild(ambient) + 1 : 0;
+        root.addView(onlineWallpaperView, Math.max(0, wpIdx), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        android.util.DisplayMetrics wpMetrics = getResources().getDisplayMetrics();
+        onlineWallpaperFetcher = new OnlineWallpaperFetcher(
+                this, wpMetrics.widthPixels, wpMetrics.heightPixels,
+                OnlineWallpaperFetcher.ROTATION_INTERVAL_MS,
+                new OnlineWallpaperFetcher.Callback() {
+                    @Override
+                    public void onWallpaperLoaded(Bitmap bitmap) {
+                        if (isFinishing() || isDestroyed()) return;
+                        hasWallpaper = true;
+                        ambientGlow = false;
+                        ambient.setVisibility(View.GONE);
+                        ambient.setAlpha(0f);
+                        sky.setVisibility(View.GONE);
+                        onlineWallpaperView.setImageBitmap(bitmap);
+                        onlineWallpaperView.setVisibility(View.VISIBLE);
+                    }
+
+                    @Override
+                    public void onWallpaperFailed() {
+                        if (isFinishing() || isDestroyed()) return;
+                        hasWallpaper = false;
+                        ambientGlow = true;
+                        onlineWallpaperView.setImageDrawable(null);
+                        onlineWallpaperView.setVisibility(View.GONE);
+                        sky.setVisibility(View.VISIBLE);
+                        ambient.setVisibility(View.VISIBLE);
+                        setAmbient(currentFocusColor);
+                        ambient.animate().alpha(1f).setDuration(300).start();
+                    }
+                });
         heroName = findViewById(R.id.heroName);
         hero = findViewById(R.id.hero);
         // The hero is now a group (name, and the cinematic lines): without this every fade of the default
@@ -1345,6 +1382,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateClockVisibility();
         clockRefresh.start();   // with timeReceiver: while Home is visible, paused or not
         tileRefresh.onStart();
+        if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.start();
 
         // Re-enable Home hijacking so CleanMyTV stays default launcher while active
         try {
@@ -1650,6 +1688,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         handler.removeCallbacks(clockCheck);
         stopped = true;
         tileRefresh.onStop();
+        if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.stop();
         onTrimMemory(TRIM_MEMORY_UI_HIDDEN);
         try {
             Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
@@ -1711,6 +1750,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         unregisterReceiver(packageReceiver);
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
         wallpaperPlayer.close();
+        if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.destroy();
         ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);   // as registered
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) tim.unregisterCallback(inputCallback);
