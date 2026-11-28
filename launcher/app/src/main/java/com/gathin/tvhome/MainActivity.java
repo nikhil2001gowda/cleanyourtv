@@ -1238,6 +1238,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return true;
     }
 
+    Bitmap getBlurredBackdrop() {
+        return blurredBackdrop;
+    }
+
     private void openLauncherSettings() {
         startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
     }

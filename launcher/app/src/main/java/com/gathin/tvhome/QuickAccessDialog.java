@@ -87,14 +87,14 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         panel = new LinearLayout(activity);
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
-        panel.setBackground(surface(0xEB131722, 28, 0x33FFFFFF, 1));
+        panel.setPadding(dp(18), dp(16), dp(18), dp(18));
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
+        panel.setBackground(makePanelBackground());
 
         buildContent();
 
-        popup = new PopupWindow(panel, dp(336), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup = new PopupWindow(panel, dp(364), ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setAnimationStyle(0);
@@ -102,21 +102,70 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         popup.setOnDismissListener(this);
     }
 
+    private android.graphics.drawable.Drawable makePanelBackground() {
+        final float rad = dp(26);
+        return new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint blurP = new android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path clip = new android.graphics.Path();
+            private final android.graphics.RectF rf = new android.graphics.RectF();
+            private final android.graphics.Rect src = new android.graphics.Rect();
+            private final int[] loc = new int[2];
+
+            @Override
+            public void draw(android.graphics.Canvas c) {
+                android.graphics.Rect b = getBounds();
+                rf.set(b);
+                android.graphics.Bitmap blurred = activity.getBlurredBackdrop();
+                View decor = activity.getWindow().getDecorView();
+                if (blurred != null && !blurred.isRecycled() && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                    panel.getLocationOnScreen(loc);
+                    android.graphics.RectF onScreen = new android.graphics.RectF(
+                            loc[0] + b.left, loc[1] + b.top, loc[0] + b.right, loc[1] + b.bottom);
+                    DockDecoration.mapCenterCropRect(onScreen, decor.getWidth(), decor.getHeight(), blurred, src);
+                    clip.reset();
+                    clip.addRoundRect(rf, rad, rad, android.graphics.Path.Direction.CW);
+                    c.save();
+                    c.clipPath(clip);
+                    c.drawBitmap(blurred, src, rf, blurP);
+                    c.restore();
+                }
+                p.setShader(null);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setColor(0x990D121D);
+                c.drawRoundRect(rf, rad, rad, p);
+                p.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.bottom,
+                        0x2EFFFFFF, 0x0DFFFFFF, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRoundRect(rf, rad, rad, p);
+                p.setShader(null);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(1f, density));
+                p.setColor(0x38FFFFFF);
+                c.drawRoundRect(rf, rad, rad, p);
+            }
+
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+    }
+
     void show() {
         popup.showAtLocation(activity.getWindow().getDecorView(),
-                (rtl ? Gravity.START : Gravity.END) | Gravity.TOP, dp(24), dp(18));
+                (rtl ? Gravity.START : Gravity.END) | Gravity.TOP, dp(56), dp(122));
 
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) container.getLayoutParams();
             params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-            params.dimAmount = 0.40f;
+            params.dimAmount = 0.25f;
             activity.getWindowManager().updateViewLayout(container, params);
         }
 
         panel.setAlpha(0f);
-        panel.setTranslationX(rtl ? -dp(18) : dp(18));
-        panel.animate().alpha(1f).translationX(0f)
+        panel.setTranslationY(-dp(10));
+        panel.animate().alpha(1f).translationY(0f)
                 .setDuration(reducedMotion ? Motion.REDUCED_MS : 200).start();
 
         panel.post(this);
@@ -125,8 +174,8 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
     @Override
     public void run() {
         if (popup.isShowing()) {
-            View power = panel.findViewById(ID_POWER);
-            if (power != null) power.requestFocus();
+            View wifi = panel.findViewById(ID_WIFI);
+            if (wifi != null) wifi.requestFocus();
         } else {
             performSleep();
         }
@@ -142,70 +191,74 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
     }
 
     private void buildContent() {
-        // 1. Header: TextClock & Control Center title
+        // 1. Header: TextClock & Control Center pill
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(4), 0, dp(4), dp(10));
+        header.setPadding(dp(4), 0, dp(4), dp(12));
 
         TextClock clock = new TextClock(activity);
         clock.setTextColor(0xFFFFFFFF);
-        clock.setTextSize(14);
+        clock.setTextSize(15);
         clock.setTypeface(UiFont.get(activity, R.string.font_medium));
         header.addView(clock, new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView tag = new TextView(activity);
         tag.setText("CONTROL CENTER");
-        tag.setTextColor(0x80FFFFFF);
+        tag.setTextColor(0xCCFFFFFF);
         tag.setTextSize(10);
-        tag.setLetterSpacing(0.08f);
+        tag.setLetterSpacing(0.10f);
         tag.setTypeface(UiFont.get(activity, R.string.font_medium));
+        tag.setPadding(dp(10), dp(4), dp(10), dp(4));
+        tag.setBackground(surface(0x1EFFFFFF, 100, 0x26FFFFFF, 1));
         header.addView(tag, new LinearLayout.LayoutParams(-2, -2));
         panel.addView(header);
 
-        // 2. Grid: Left col (Power + Audio), Right col (Wi-Fi, DND, Timer)
-        LinearLayout grid = new LinearLayout(activity);
-        grid.setOrientation(LinearLayout.HORIZONTAL);
-        grid.setClipChildren(false);
-        grid.setClipToPadding(false);
-
-        // Left Column
-        LinearLayout leftCol = new LinearLayout(activity);
-        leftCol.setOrientation(LinearLayout.VERTICAL);
-        leftCol.setClipChildren(false);
-        leftCol.setClipToPadding(false);
-        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        leftParams.setMarginEnd(dp(5));
-        leftCol.setLayoutParams(leftParams);
-
-        leftCol.addView(createTile(ID_POWER, R.drawable.ic_power, 0xFFFFFFFF, "Sleep", "Hold: Restart", true, 0));
-        leftCol.addView(createTile(ID_AUDIO, R.drawable.ic_bluetooth, 0xFF0A84FF, "Audio", "Bluetooth", false, 8));
-        grid.addView(leftCol);
-
-        // Right Column
-        LinearLayout rightCol = new LinearLayout(activity);
-        rightCol.setOrientation(LinearLayout.VERTICAL);
-        rightCol.setClipChildren(false);
-        rightCol.setClipToPadding(false);
-        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        rightParams.setMarginStart(dp(5));
-        rightCol.setLayoutParams(rightParams);
-
+        // 2. Balanced 2x2 Primary Control Grid
         String ssid = getConnectedSsid();
-        rightCol.addView(createTile(ID_WIFI, R.drawable.ic_wifi, 0xFF0A84FF, "Wi-Fi", !TextUtils.isEmpty(ssid) ? ssid : "Connected", false, 0));
+        LinearLayout row1 = new LinearLayout(activity);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setClipChildren(false);
+        row1.setClipToPadding(false);
+        View wifi = createTile(ID_WIFI, R.drawable.ic_wifi, 0xFF0A84FF, "Wi-Fi",
+                !TextUtils.isEmpty(ssid) ? ssid : "Connected", false, 0);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        wlp.setMarginEnd(dp(4));
+        wifi.setLayoutParams(wlp);
+        row1.addView(wifi);
+
+        View audio = createTile(ID_AUDIO, R.drawable.ic_bluetooth, 0xFF32ADE6, "Audio", "Bluetooth", false, 0);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        alp.setMarginStart(dp(4));
+        audio.setLayoutParams(alp);
+        row1.addView(audio);
+        panel.addView(row1);
+
+        LinearLayout row2 = new LinearLayout(activity);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setClipChildren(false);
+        row2.setClipToPadding(false);
+        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2);
+        r2lp.topMargin = dp(8);
+        row2.setLayoutParams(r2lp);
 
         AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
         boolean isMuted = am != null && (am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0);
-        View dnd = createTile(ID_DND, R.drawable.ic_moon, 0xFFBF5AF2, "Do Not Disturb", isMuted ? "Muted" : "Sound On", false, 6);
+        View dnd = createTile(ID_DND, R.drawable.ic_moon, 0xFFBF5AF2, "Audio Mute", isMuted ? "Muted" : "Sound On", false, 0);
         dndStatusText = (TextView) ((ViewGroup) ((ViewGroup) dnd).getChildAt(1)).getChildAt(1);
-        rightCol.addView(dnd);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        dlp.setMarginEnd(dp(4));
+        dnd.setLayoutParams(dlp);
+        row2.addView(dnd);
 
-        View timer = createTile(ID_TIMER, R.drawable.ic_timer, 0xFFFF9F0A, "Sleep Timer", activeSleepMinutes > 0 ? (activeSleepMinutes + " min") : "Off", false, 6);
+        View timer = createTile(ID_TIMER, R.drawable.ic_timer, 0xFFFF9F0A, "Sleep Timer",
+                activeSleepMinutes > 0 ? (activeSleepMinutes + " min") : "Off", false, 0);
         timerStatusText = (TextView) ((ViewGroup) ((ViewGroup) timer).getChildAt(1)).getChildAt(1);
-        rightCol.addView(timer);
-
-        grid.addView(rightCol);
-        panel.addView(grid);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        tlp.setMarginStart(dp(4));
+        timer.setLayoutParams(tlp);
+        row2.addView(timer);
+        panel.addView(row2);
 
         // 3. Media Player Widget: Only displayed dynamically when active audio/media playback is detected
         activeMedia = getActiveMediaInfo();
@@ -213,7 +266,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
             buildMediaWidget(activeMedia);
         }
 
-        // 4. Bottom Action Row
+        // 4. Quick Action Row (Inputs, Optimize RAM, Settings, App Library)
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
@@ -223,11 +276,19 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
         lp.topMargin = dp(12);
         row.setLayoutParams(lp);
 
-        row.addView(createButton(ID_INPUTS, R.drawable.ic_input, null, 44));
-        row.addView(createButton(ID_STATS, R.drawable.ic_memory, null, 44));
-        row.addView(createButton(ID_SETTINGS, R.drawable.ic_settings, null, 44));
-        row.addView(createButton(ID_APPS, R.drawable.ic_apps, null, 44));
+        row.addView(createButton(ID_INPUTS, R.drawable.ic_input, null, 46));
+        row.addView(createButton(ID_STATS, R.drawable.ic_memory, null, 46));
+        row.addView(createButton(ID_SETTINGS, R.drawable.ic_settings, null, 46));
+        row.addView(createButton(ID_APPS, R.drawable.ic_apps, null, 46));
         panel.addView(row);
+
+        // 5. Bottom Power Pill (Sleep / Hold: Restart)
+        View power = createTile(ID_POWER, R.drawable.ic_power, 0xFFFF453A, "Sleep TV", "Tap: Sleep · Hold: Restart", false, 10);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(48));
+        plp.topMargin = dp(10);
+        power.setLayoutParams(plp);
+        power.setOnLongClickListener(this);
+        panel.addView(power);
     }
 
     private View createTile(int id, int iconRes, int iconTint, String titleText, String subText, boolean vertical, int topMarginDp) {
@@ -520,9 +581,9 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
                 .setDuration(reducedMotion ? Motion.REDUCED_MS : 140).start();
 
         int id = v.getId();
-        int radius = (id == ID_POWER) ? 20 : (id == ID_AUDIO || id == ID_WIFI || id == ID_DND || id == ID_TIMER) ? 16 : 22;
-        v.setBackground(surface(hasFocus ? 0x48FFFFFF : 0x24FFFFFF, radius,
-                hasFocus ? 0xFFFFFFFF : 0x1AFFFFFF, hasFocus ? 2 : 1));
+        int radius = (id == ID_POWER || id == ID_AUDIO || id == ID_WIFI || id == ID_DND || id == ID_TIMER) ? 16 : 23;
+        v.setBackground(surface(hasFocus ? 0x3DFFFFFF : 0x1EFFFFFF, radius,
+                hasFocus ? 0xFFFFFFFF : 0x22FFFFFF, hasFocus ? 2 : 1));
     }
 
     private void performSleep() {
