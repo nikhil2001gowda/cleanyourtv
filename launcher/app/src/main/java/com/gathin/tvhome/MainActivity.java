@@ -655,7 +655,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 final int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
                 final int tintAlpha = Math.max(2, Math.round(0x1A * opRatio));
                 clockBlock.setBackground(new android.graphics.drawable.Drawable() {
-                    private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    private final android.graphics.Paint blurP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     private final android.graphics.Path clip = new android.graphics.Path();
                     private final android.graphics.RectF rf = new android.graphics.RectF();
                     private final android.graphics.Rect src = new android.graphics.Rect();
@@ -674,7 +675,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                             clip.addRoundRect(rf, cardRad, cardRad, android.graphics.Path.Direction.CW);
                             c.save();
                             c.clipPath(clip);
-                            c.drawBitmap(blurredBackdrop, src, rf, p);
+                            c.drawBitmap(blurredBackdrop, src, rf, blurP);
                             c.restore();
                         }
                         p.setShader(null);
