@@ -621,20 +621,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!cfg.dockTitle) hero.setVisibility(View.GONE);
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
-        if (clockBlock != null) {
+        View topBarCard = findViewById(R.id.topBarCard);
+        if (topBarCard != null) {
             GradientDrawable tvosBg = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x4D1C2331, 0x36111620}
+                    new int[]{0xCC0B101B, 0xBD0E1525}
             );
             tvosBg.setCornerRadius(22 * density);
-            tvosBg.setStroke((int) (1 * density), 0x2BFFFFFF);
-            clockBlock.setBackground(tvosBg);
+            tvosBg.setStroke((int) (1 * density), 0x36FFFFFF);
+            topBarCard.setBackground(tvosBg);
             View weatherPill = findViewById(R.id.weatherWidget);
             if (weatherPill != null) {
                 GradientDrawable pillBg = new GradientDrawable();
-                pillBg.setColor(0x1AFFFFFF);
+                pillBg.setColor(0x18FFFFFF);
                 pillBg.setCornerRadius(100 * density);
-                pillBg.setStroke((int) (1 * density), 0x22FFFFFF);
+                pillBg.setStroke((int) (1 * density), 0x28FFFFFF);
                 weatherPill.setBackground(pillBg);
             }
         }
@@ -694,6 +695,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         lunarOffset = Lunar.offsetFor(cfg.lunarUtcOffset, Locale.getDefault());
         if (lunar) lunarDate.setVisibility(View.VISIBLE);
         greetingName = cfg.greetingName;
+        if (greetingName.isEmpty()) greetingName = resolveDeviceUserName();
         if (cfg.dateBelowClock) moveDateBelowClock();
         if (cfg.dateBelowClock && cfg.iconOnlyButtons && !cfg.topMenu
                 && !getResources().getBoolean(R.bool.rtl_menu_bar)) {
@@ -2924,6 +2926,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             textLp.gravity = ((TextView) text).getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK;
             text.setLayoutParams(textLp);
         }
+    }
+
+    /** Derives a friendly user first name from Fire TV / Android device_name (e.g. "Nikhil's Fire TV" -> "Nikhil"). */
+    private String resolveDeviceUserName() {
+        try {
+            String dev = Settings.Global.getString(getContentResolver(), "device_name");
+            if (dev != null) {
+                dev = dev.trim();
+                int apos = dev.indexOf("'s ");
+                if (apos <= 0) apos = dev.indexOf("’s ");
+                if (apos > 0) {
+                    String owner = dev.substring(0, apos).trim();
+                    if (!owner.isEmpty() && owner.length() <= 24) return owner;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     /** Centre the one-row header when the greeting and extra date lines are absent (#2265). */

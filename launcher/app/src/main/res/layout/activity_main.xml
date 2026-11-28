@@ -168,164 +168,253 @@
         android:clipToPadding="false">
 
         <!-- No clipping down to the pills: with advanced effects a focused pill scales up past its row. -->
-        <RelativeLayout
+        <!-- Unified full-width horizontal tvOS top bar card: high-contrast frosted glass so time, greeting,
+             weather, and pills stay readable on any wallpaper. -->
+        <LinearLayout
+            android:id="@+id/topBarCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
+            android:elevation="6dp"
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <FrameLayout
-                android:id="@+id/leftBlockWrap"
-                android:layout_width="wrap_content"
+            <!-- Left 2 rows: Row 1 = Greeting + user name, Row 2 = Time + Day/Date/Month/Year -->
+            <LinearLayout
+                android:id="@+id/leftBlock"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_toStartOf="@+id/topButtons"
+                android:layout_weight="1"
                 android:layout_marginEnd="20dp"
-                android:clipChildren="false"
-                android:clipToPadding="false">
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:id="@+id/leftBlock"
+                <!-- The header texts use gravity left, not start: the launcher lays out left to right
+                     (no supportsRtl), and with start a right-to-left script such as Arabic would move to the
+                     right edge of these full-width lines instead of staying under the clock. -->
+                <TextView
+                    android:id="@+id/greeting"
+                    android:gravity="left"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="22dp"
-                    android:paddingTop="14dp"
-                    android:paddingBottom="14dp"
-                    android:elevation="4dp"
-                    android:orientation="vertical">
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:layout_marginStart="1dp"
+                    android:layout_marginBottom="4dp"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="11sp"
+                    android:fontFamily="@string/font_medium"
+                    android:letterSpacing="0.22"
+                    android:textAllCaps="true" />
 
-                    <!-- The header texts use gravity left, not start: the launcher lays out left to right
-                         (no supportsRtl), and with start a right-to-left script such as Arabic would move to the
-                         right edge of these full-width lines instead of staying under the clock. -->
-                    <TextView
-                        android:id="@+id/greeting"
-                        android:gravity="left"
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:baselineAligned="true">
+
+                    <TextClock
+                        android:id="@+id/clock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
-                        android:ellipsize="end"
-                        android:layout_marginStart="1dp"
-                        android:layout_marginBottom="2dp"
-                        android:textColor="#99FFFFFF"
-                        android:textSize="11sp"
+                        android:format12Hour="h:mm"
+                        android:format24Hour="HH:mm"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="42sp"
+                        android:fontFamily="@string/font_light"
+                        android:letterSpacing="-0.04"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false" />
+
+                    <TextClock
+                        android:id="@+id/ampm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:layout_gravity="bottom"
+                        android:layout_marginBottom="6dp"
+                        android:format12Hour="a"
+                        android:format24Hour=""
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="14sp"
                         android:fontFamily="@string/font_medium"
-                        android:letterSpacing="0.24"
+                        android:letterSpacing="0.08"
                         android:textAllCaps="true" />
+
+                    <View
+                        android:id="@+id/clockDivider"
+                        android:layout_width="1dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="bottom"
+                        android:layout_marginStart="14dp"
+                        android:layout_marginEnd="14dp"
+                        android:layout_marginBottom="6dp"
+                        android:background="#38FFFFFF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:baselineAligned="true">
+                        android:layout_gravity="bottom"
+                        android:layout_marginBottom="7dp"
+                        android:orientation="vertical">
 
-                        <TextClock
-                            android:id="@+id/clock"
+                        <!-- Shamsi date ("27 Mehr 1405"), shown when shamsi_date is on. -->
+                        <TextView
+                            android:id="@+id/shamsiDate"
+                            android:gravity="left"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:format12Hour="h:mm"
-                            android:format24Hour="HH:mm"
-                            android:textColor="#FFFFFFFF"
-                            android:textSize="46sp"
-                            android:fontFamily="@string/font_light"
-                            android:letterSpacing="-0.04"
-                            android:fontFeatureSettings="tnum"
-                            android:includeFontPadding="false" />
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:textColor="#E6FFFFFF"
+                            android:textSize="15sp"
+                            android:fontFamily="@string/font_regular"
+                            android:letterSpacing="0.02"
+                            android:includeFontPadding="false"
+                            android:visibility="gone" />
 
                         <TextClock
-                            android:id="@+id/ampm"
+                            android:id="@+id/date"
+                            android:gravity="left"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:layout_gravity="bottom"
-                            android:layout_marginBottom="7dp"
-                            android:format12Hour="a"
-                            android:format24Hour=""
-                            android:textColor="#B8FFFFFF"
-                            android:textSize="14sp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:format12Hour="EEEE, d MMM yyyy"
+                            android:format24Hour="EEEE, d MMM yyyy"
+                            android:textColor="#E0FFFFFF"
+                            android:textSize="13sp"
                             android:fontFamily="@string/font_medium"
                             android:letterSpacing="0.08"
                             android:textAllCaps="true" />
 
-                        <View
-                            android:id="@+id/clockDivider"
-                            android:layout_width="1dp"
-                            android:layout_height="22dp"
-                            android:layout_gravity="bottom"
-                            android:layout_marginStart="14dp"
-                            android:layout_marginEnd="14dp"
-                            android:layout_marginBottom="7dp"
-                            android:background="#2EFFFFFF" />
-
-                        <LinearLayout
+                        <!-- Lunar date ("Lunar 13/9 · Year of the Horse"), shown when lunar_date is on. -->
+                        <TextView
+                            android:id="@+id/lunarDate"
+                            android:gravity="left"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="bottom"
-                            android:layout_marginBottom="8dp"
-                            android:orientation="vertical">
-
-                            <!-- Shamsi date ("27 Mehr 1405"), shown when shamsi_date is on. -->
-                            <TextView
-                                android:id="@+id/shamsiDate"
-                                android:gravity="left"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:singleLine="true"
-                                android:ellipsize="end"
-                                android:textColor="#E6FFFFFF"
-                                android:textSize="16sp"
-                                android:fontFamily="@string/font_regular"
-                                android:letterSpacing="0.02"
-                                android:includeFontPadding="false"
-                                android:visibility="gone" />
-
-                            <TextClock
-                                android:id="@+id/date"
-                                android:gravity="left"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:singleLine="@bool/date_single_line"
-                                android:maxLines="2"
-                                android:lineSpacingExtra="6dp"
-                                android:ellipsize="end"
-                                android:format12Hour="@string/date_format_home"
-                                android:format24Hour="@string/date_format_home"
-                                android:textColor="#B8FFFFFF"
-                                android:textSize="13sp"
-                                android:fontFamily="@string/font_medium"
-                                android:letterSpacing="0.12"
-                                android:textAllCaps="true" />
-
-                            <!-- Lunar date ("Lunar 13/9 · Year of the Horse"), shown when lunar_date is on. -->
-                            <TextView
-                                android:id="@+id/lunarDate"
-                                android:gravity="left"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:singleLine="true"
-                                android:ellipsize="end"
-                                android:textColor="#80FFFFFF"
-                                android:textSize="13sp"
-                                android:fontFamily="@string/font_regular"
-                                android:letterSpacing="0.12"
-                                android:textAllCaps="true"
-                                android:visibility="gone" />
-                        </LinearLayout>
+                            android:layout_marginTop="4dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:textColor="#99FFFFFF"
+                            android:textSize="12sp"
+                            android:fontFamily="@string/font_regular"
+                            android:letterSpacing="0.10"
+                            android:textAllCaps="true"
+                            android:visibility="gone" />
                     </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
 
-                    <!-- Weather pill inside the tvOS header card -->
-                    <LinearLayout
-                        android:id="@+id/weatherWidget"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="12dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+            <!-- Right 2 rows: Row 1 = Home action pills, Row 2 = Weather pill -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="end"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <LinearLayout
+                    android:id="@+id/topButtons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical|end"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnRam"
+                        style="@style/TopButton"
+                        android:singleLine="true"
+                        android:drawableStart="@drawable/ic_memory"
+                        android:text="--%"
+                        android:contentDescription="RAM Usage"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnBluetooth"
+                        style="@style/TopButton"
+                        android:visibility="gone"
+                        android:singleLine="true"
+                        android:drawableStart="@drawable/ic_bluetooth"
+                        android:contentDescription="Bluetooth"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnInputs"
+                        style="@style/TopButton"
+                        android:text="@string/inputs"
+                        android:drawableStart="@drawable/ic_input"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnWifi"
+                        style="@style/TopButton"
+                        android:maxWidth="180dp"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:text="@string/wifi"
+                        android:drawableStart="@drawable/ic_wifi"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnVpn"
+                        style="@style/TopButton"
+                        android:visibility="gone"
+                        android:singleLine="true"
+                        android:drawableStart="@drawable/ic_lock"
+                        android:text="@string/vpn"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnReorder"
+                        style="@style/TopButtonIcon"
+                        android:contentDescription="@string/reorder"
+                        android:drawableStart="@drawable/ic_swap_vert"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnLibraryTop"
+                        style="@style/TopButtonIcon"
+                        android:visibility="gone"
+                        android:contentDescription="@string/app_library"
+                        android:drawableStart="@drawable/ic_apps_pill"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnControlCenter"
+                        style="@style/TopButtonIcon"
+                        android:contentDescription="Control Center"
+                        android:drawableStart="@drawable/ic_control_center"
+                        android:nextFocusDown="@+id/grid" />
+
+                    <TextView
+                        android:id="@+id/btnSettings"
+                        style="@style/TopButton"
+                        android:text="@string/settings"
+                        android:drawableStart="@drawable/ic_settings"
+                        android:nextFocusDown="@+id/grid" />
+                </LinearLayout>
+
+                <!-- Weather pill below the home action pills -->
+                <LinearLayout
+                    android:id="@+id/weatherWidget"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/weatherIcon"
@@ -343,7 +432,7 @@
                         android:layout_marginStart="6dp"
                         android:singleLine="true"
                         android:textColor="#FFFFFFFF"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:fontFamily="@string/font_medium"
                         android:letterSpacing="-0.01"
                         android:includeFontPadding="false"
@@ -355,7 +444,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_marginEnd="6dp"
-                        android:textColor="#66FFFFFF"
+                        android:textColor="#80FFFFFF"
                         android:textSize="12sp"
                         android:text="·" />
 
@@ -364,8 +453,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:singleLine="true"
-                        android:textColor="#D9FFFFFF"
-                        android:textSize="13sp"
+                        android:textColor="#E6FFFFFF"
+                        android:textSize="12sp"
                         android:fontFamily="@string/font_regular"
                         android:includeFontPadding="false"
                         android:text="Weather" />
@@ -376,7 +465,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_marginEnd="6dp"
-                        android:textColor="#66FFFFFF"
+                        android:textColor="#80FFFFFF"
                         android:textSize="12sp"
                         android:text="·" />
 
@@ -385,121 +474,32 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:singleLine="true"
-                        android:textColor="#B3FFFFFF"
-                        android:textSize="13sp"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="12sp"
                         android:fontFamily="@string/font_medium"
                         android:letterSpacing="0.02"
                         android:includeFontPadding="false"
                         android:text="" />
                 </LinearLayout>
-
-                </LinearLayout>
-            </FrameLayout>
-
-            <!-- Shown only when show_stats is on. Outside leftBlock, so the top buttons stay level with the clock
-                 row; gone, it takes no space. -->
-            <TextView
-                android:id="@+id/stats"
-                android:layout_width="wrap_content"
-                android:layout_below="@id/leftBlockWrap"
-                android:layout_alignStart="@id/leftBlockWrap"
-                android:gravity="left"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:textColor="#D9FFFFFF"
-                android:textSize="14sp"
-                android:fontFamily="@string/font_medium"
-                android:letterSpacing="0.04"
-                android:focusable="false"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/topButtons"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_alignTop="@id/leftBlockWrap"
-                android:layout_marginTop="8dp"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btnRam"
-                    style="@style/TopButton"
-                    android:singleLine="true"
-                    android:drawableStart="@drawable/ic_memory"
-                    android:text="--%"
-                    android:contentDescription="RAM Usage"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnBluetooth"
-                    style="@style/TopButton"
-                    android:visibility="gone"
-                    android:singleLine="true"
-                    android:drawableStart="@drawable/ic_bluetooth"
-                    android:contentDescription="Bluetooth"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnInputs"
-                    style="@style/TopButton"
-                    android:text="@string/inputs"
-                    android:drawableStart="@drawable/ic_input"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnWifi"
-                    style="@style/TopButton"
-                    android:maxWidth="180dp"
-                    android:singleLine="true"
-                    android:ellipsize="end"
-                    android:text="@string/wifi"
-                    android:drawableStart="@drawable/ic_wifi"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnVpn"
-                    style="@style/TopButton"
-                    android:visibility="gone"
-                    android:singleLine="true"
-                    android:drawableStart="@drawable/ic_lock"
-                    android:text="@string/vpn"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnReorder"
-                    style="@style/TopButtonIcon"
-                    android:contentDescription="@string/reorder"
-                    android:drawableStart="@drawable/ic_swap_vert"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnLibraryTop"
-                    style="@style/TopButtonIcon"
-                    android:visibility="gone"
-                    android:contentDescription="@string/app_library"
-                    android:drawableStart="@drawable/ic_apps_pill"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnControlCenter"
-                    style="@style/TopButtonIcon"
-                    android:contentDescription="Control Center"
-                    android:drawableStart="@drawable/ic_control_center"
-                    android:nextFocusDown="@+id/grid" />
-
-                <TextView
-                    android:id="@+id/btnSettings"
-                    style="@style/TopButton"
-                    android:text="@string/settings"
-                    android:drawableStart="@drawable/ic_settings"
-                    android:nextFocusDown="@+id/grid" />
             </LinearLayout>
-        </RelativeLayout>
+        </LinearLayout>
+
+        <!-- Shown only when show_stats is on. -->
+        <TextView
+            android:id="@+id/stats"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginStart="6dp"
+            android:gravity="left"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#D9FFFFFF"
+            android:textSize="14sp"
+            android:fontFamily="@string/font_medium"
+            android:letterSpacing="0.04"
+            android:focusable="false"
+            android:visibility="gone" />
 
         <!-- The wrapper clips at the grid's edge; the grid itself must not clip so scaled tiles can overflow their cells. -->
         <FrameLayout
