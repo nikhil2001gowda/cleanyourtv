@@ -653,7 +653,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (cfg.dockGlass) {
                 final int topAlpha = Math.max(4, Math.round(0x38 * opRatio));
                 final int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
-                final int tintAlpha = Math.max(2, Math.round(0x1A * opRatio));
+                // 25% black tint (0x40 = 64/255 ≈ 25%) — visible on bright wallpapers, stays subtle
+                final int tintAlpha = Math.max(0x26, Math.round(0x40 * opRatio));
                 clockBlock.setBackground(new android.graphics.drawable.Drawable() {
                     private final android.graphics.Paint blurP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
                     private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);

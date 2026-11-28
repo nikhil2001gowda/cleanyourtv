@@ -224,7 +224,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                 c.drawBitmap(blurred, srcRect, r, blurPaint);
                 c.restore();
             }
-            int tintAlpha = Math.max(2, Math.round(0x1A * (opacity / 100f)));
+            // 25% black tint (0x40 = 64/255 ≈ 25%) — visible on bright wallpapers, stays subtle
+            int tintAlpha = Math.max(0x26, Math.round(0x40 * (opacity / 100f)));
             band.setShader(null);
             band.setColor(tintAlpha << 24);
             c.drawRoundRect(r, rad, rad, band);

@@ -153,52 +153,15 @@ final class OnlineWallpaperFetcher {
         });
     }
 
-    /** Subtle ~10% frosted blur (480x270, 1 pass radius 2) for tvOS glass cards without heavy mush. */
+    /** Pure-downscale backdrop (240x135) — bilinear softness, no box blur, no mush. */
     static Bitmap createBlurredBackdrop(Bitmap src) {
         if (src == null || src.isRecycled()) return null;
         try {
-            int bw = 480;
+            int bw = 240;
             int bh = Math.max(135, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
             Bitmap small = Bitmap.createScaledBitmap(src, bw, bh, true);
-            Bitmap out = small.copy(Bitmap.Config.ARGB_8888, true);
-            if (small != src) small.recycle();
-            int[] pix = new int[bw * bh];
-            int[] tmp = new int[bw * bh];
-            out.getPixels(pix, 0, bw, 0, 0, bw, bh);
-            int r = 2;
-            // Horizontal
-            for (int y = 0; y < bh; y++) {
-                int row = y * bw;
-                for (int x = 0; x < bw; x++) {
-                    int rs = 0, gs = 0, bs = 0, c = 0;
-                    int x0 = Math.max(0, x - r), x1 = Math.min(bw - 1, x + r);
-                    for (int k = x0; k <= x1; k++) {
-                        int p = pix[row + k];
-                        rs += (p >> 16) & 0xff;
-                        gs += (p >> 8) & 0xff;
-                        bs += p & 0xff;
-                        c++;
-                    }
-                    tmp[row + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
-                }
-            }
-            // Vertical
-            for (int x = 0; x < bw; x++) {
-                for (int y = 0; y < bh; y++) {
-                    int rs = 0, gs = 0, bs = 0, c = 0;
-                    int y0 = Math.max(0, y - r), y1 = Math.min(bh - 1, y + r);
-                    for (int k = y0; k <= y1; k++) {
-                        int p = tmp[k * bw + x];
-                        rs += (p >> 16) & 0xff;
-                        gs += (p >> 8) & 0xff;
-                        bs += p & 0xff;
-                        c++;
-                    }
-                    pix[y * bw + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
-                }
-            }
-            out.setPixels(pix, 0, bw, 0, 0, bw, bh);
-            return out;
+            if (small == src) return small.copy(Bitmap.Config.ARGB_8888, false);
+            return small;
         } catch (Throwable t) {
             return null;
         }
