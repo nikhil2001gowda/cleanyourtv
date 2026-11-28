@@ -137,14 +137,20 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
         panel = new LinearLayout(activity);
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(28), dp(20), dp(28), dp(20));
-        panel.setBackground(surface(0xE60D111A, 28, 0x2AFFFFFF, 1));
+        panel.setClipChildren(false);
+        panel.setClipToPadding(false);
+        panel.setPadding(dp(56), dp(34), dp(56), dp(24));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF080C14, 0xFF0E1422}
+        );
+        panel.setBackground(bg);
         View decor = activity.getWindow().getDecorView();
-        catalogWidth = Math.min(dp(890), Math.max(dp(200), decor.getWidth() - dp(40)));
-        int width = catalogWidth;
-        int height = Math.min(dp(490), Math.max(dp(200), decor.getHeight() - dp(40)));
-        popup = new PopupWindow(panel, width, height, true);
-        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        int screenW = Math.max(dp(400), decor.getWidth());
+        int screenH = Math.max(dp(300), decor.getHeight());
+        catalogWidth = screenW;
+        popup = new PopupWindow(panel, screenW, screenH, true);
+        popup.setBackgroundDrawable(new ColorDrawable(0xFF080C14));
         popup.setOutsideTouchable(true);
         popup.setAnimationStyle(0);
         popup.setOnDismissListener(() -> {
@@ -328,36 +334,35 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
 
     private void showCatalog() {
         stopHighlight();
-        int width = catalogWidth;
         View decor = activity.getWindow().getDecorView();
-        int height = Math.min(dp(490), Math.max(dp(200), decor.getHeight() - dp(40)));
-        resize(width, height);
+        resize(Math.max(dp(400), decor.getWidth()), Math.max(dp(300), decor.getHeight()));
         panel.removeAllViews();
         LinearLayout header = new LinearLayout(activity);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(12), dp(2), dp(12), dp(2));
-        TextView title = text(activity.getString(R.string.app_library), 22, Color.WHITE);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
+        header.setPadding(dp(14), 0, dp(14), dp(4));
+        TextView title = text(activity.getString(R.string.app_library), 28, Color.WHITE);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1));
         title.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         TextView count = text(activity.getResources().getQuantityString(
-                R.plurals.library_app_count, totalApps, totalApps), 13, 0xA6FFFFFF);
+                R.plurals.library_app_count, totalApps, totalApps), 13, 0xD9FFFFFF);
         count.setSingleLine(true);
+        count.setPadding(dp(14), dp(6), dp(14), dp(6));
+        count.setBackground(surface(0x18FFFFFF, 100, 0x24FFFFFF, 1));
         header.addView(count, new LinearLayout.LayoutParams(-2, -2));
         // The launcher has no global supportsRtl: explicitly mirror this horizontal row.
         if (rtl) {
             header.removeView(count);
             header.addView(count, 0);
-            count.setPadding(0, 0, dp(12), 0);
         }
-        panel.addView(header, new LinearLayout.LayoutParams(-1, dp(40)));
-        instructions = text(hint(false), 13, 0xBBFFFFFF);
+        panel.addView(header, new LinearLayout.LayoutParams(-1, dp(46)));
+        instructions = text(hint(false), 13, 0x99FFFFFF);
         instructions.setSingleLine(true);
         instructions.setEllipsize(TextUtils.TruncateAt.END);
-        instructions.setPadding(dp(12), 0, dp(12), dp(10));
-        panel.addView(instructions, new LinearLayout.LayoutParams(-1, dp(28)));
+        instructions.setPadding(dp(14), 0, dp(14), dp(14));
+        panel.addView(instructions, new LinearLayout.LayoutParams(-1, dp(32)));
         panel.setFocusableInTouchMode(apps.isEmpty());
         if (apps.isEmpty()) {
             instructions.setVisibility(View.GONE);
@@ -372,8 +377,9 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
         list.setLayoutManager(new GridLayoutManager(activity, 5));
         list.setItemAnimator(null);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        list.setClipChildren(false);
         list.setClipToPadding(false);
-        list.setPadding(dp(4), dp(8), dp(4), dp(12));
+        list.setPadding(dp(14), dp(14), dp(14), dp(20));
         list.setAdapter(new Catalog());
         panel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         int position = Math.min(selectedPosition, apps.size() - 1);
@@ -563,8 +569,11 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
             LinearLayout item = new LinearLayout(activity);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setClipChildren(false);
+            item.setClipToPadding(false);
+            item.setPadding(dp(8), dp(8), dp(8), dp(6));
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, -2);
-            lp.setMargins(dp(6), dp(6), dp(6), dp(10));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(8));
             item.setLayoutParams(lp);
             item.setFocusable(true);
             item.setFocusableInTouchMode(true);
@@ -574,25 +583,25 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
             card.setFocusable(false);
             card.setClickable(false);
             card.setClipToOutline(true);
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(150), dp(84));
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(148), dp(84));
             cardParams.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(card, cardParams);
 
             ImageView icon = new ImageView(activity);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            card.addView(icon, new FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER));
+            card.addView(icon, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
 
             View check = new View(activity);
             FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.END);
-            badge.setMargins(0, dp(6), dp(6), 0);
+            badge.setMargins(0, dp(8), dp(8), 0);
             card.addView(check, badge);
 
             TextView name = text("", 13, 0xB0FFFFFF);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(dp(150), dp(22));
-            nameParams.topMargin = dp(6);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(dp(148), dp(22));
+            nameParams.topMargin = dp(10);
             item.addView(name, nameParams);
 
             return new Row(item, card, icon, check, name);
@@ -665,11 +674,13 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
                 selectedPackage = pkg;
                 instructions.setText(hint(onHome.test(pkg)));
                 selectedPosition = pos;
-                card.setBackground(surface(0x38FFFFFF, 16, 0xFFFFFFFF, 2));
+                card.setElevation(dp(8));
+                card.setBackground(surface(0x2EFFFFFF, 18, 0xFFFFFFFF, 2));
                 card.animate().scaleX(1.08f).scaleY(1.08f).setDuration(reducedMotion ? Motion.REDUCED_MS : 140).start();
                 name.setTextColor(Color.WHITE);
             } else {
-                card.setBackground(surface(onHome.test(pkg) ? 0x24FFFFFF : 0x14FFFFFF, 16, onHome.test(pkg) ? 0x36FFFFFF : 0x1EFFFFFF, 1));
+                card.setElevation(0f);
+                card.setBackground(surface(onHome.test(pkg) ? 0x1EFFFFFF : 0x12FFFFFF, 18, onHome.test(pkg) ? 0x32FFFFFF : 0x1EFFFFFF, 1));
                 card.animate().scaleX(1f).scaleY(1f).setDuration(reducedMotion ? Motion.REDUCED_MS : 140).start();
                 name.setTextColor(0xB0FFFFFF);
             }
