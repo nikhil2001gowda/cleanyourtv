@@ -264,13 +264,8 @@ final class AppLibraryDialog implements View.OnClickListener, View.OnKeyListener
         Collator collator = Collator.getInstance();
         apps.sort((a, b) -> {
             String pa = a.activityInfo.packageName, pb = b.activityInfo.packageName;
-            if (selectionMode) return LibraryApps.compareCatalog(home.get(pa), label(a), pa,
+            return LibraryApps.compareCatalog(home.get(pa), label(a), pa,
                     home.get(pb), label(b), pb, collator);
-            int priority = LibraryApps.comparePriority(home.get(pa), installTimes.get(pa),
-                    home.get(pb), installTimes.get(pb), catalogTime);
-            if (priority != 0) return priority;
-            int byLabel = collator.compare(label(a), label(b));
-            return byLabel != 0 ? byLabel : pa.compareTo(pb);
         });
         showCatalog();
     }
