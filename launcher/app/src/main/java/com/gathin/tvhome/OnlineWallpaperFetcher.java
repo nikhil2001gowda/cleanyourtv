@@ -40,7 +40,7 @@ import java.util.concurrent.Executors;
 final class OnlineWallpaperFetcher {
 
     interface Callback {
-        void onWallpaperLoaded(Bitmap bitmap);
+        void onWallpaperLoaded(Bitmap bitmap, Bitmap blurred);
         void onWallpaperFailed();
     }
 
@@ -143,14 +143,68 @@ final class OnlineWallpaperFetcher {
 
     private void postResult(Bitmap bitmap) {
         if (destroyed) return;
+        final Bitmap blurred = bitmap != null ? createBlurredBackdrop(bitmap) : null;
         mainHandler.post(() -> {
             if (destroyed) return;
             if (bitmap != null) {
-                callback.onWallpaperLoaded(bitmap);
+                callback.onWallpaperLoaded(bitmap, blurred);
             } else {
                 callback.onWallpaperFailed();
             }
         });
+    }
+
+    /** Fast downscaled 2-pass box blur (~160x90) for zero-lag tvOS frosted glass on any Android TV (API 26+). */
+    static Bitmap createBlurredBackdrop(Bitmap src) {
+        if (src == null || src.isRecycled()) return null;
+        try {
+            int bw = 160;
+            int bh = Math.max(45, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
+            Bitmap small = Bitmap.createScaledBitmap(src, bw, bh, true);
+            Bitmap out = small.copy(Bitmap.Config.ARGB_8888, true);
+            if (small != src) small.recycle();
+            int[] pix = new int[bw * bh];
+            int[] tmp = new int[bw * bh];
+            out.getPixels(pix, 0, bw, 0, 0, bw, bh);
+            int r = 6;
+            for (int pass = 0; pass < 2; pass++) {
+                // Horizontal
+                for (int y = 0; y < bh; y++) {
+                    int row = y * bw;
+                    for (int x = 0; x < bw; x++) {
+                        int rs = 0, gs = 0, bs = 0, c = 0;
+                        int x0 = Math.max(0, x - r), x1 = Math.min(bw - 1, x + r);
+                        for (int k = x0; k <= x1; k++) {
+                            int p = pix[row + k];
+                            rs += (p >> 16) & 0xff;
+                            gs += (p >> 8) & 0xff;
+                            bs += p & 0xff;
+                            c++;
+                        }
+                        tmp[row + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
+                    }
+                }
+                // Vertical
+                for (int x = 0; x < bw; x++) {
+                    for (int y = 0; y < bh; y++) {
+                        int rs = 0, gs = 0, bs = 0, c = 0;
+                        int y0 = Math.max(0, y - r), y1 = Math.min(bh - 1, y + r);
+                        for (int k = y0; k <= y1; k++) {
+                            int p = tmp[k * bw + x];
+                            rs += (p >> 16) & 0xff;
+                            gs += (p >> 8) & 0xff;
+                            bs += p & 0xff;
+                            c++;
+                        }
+                        pix[y * bw + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
+                    }
+                }
+            }
+            out.setPixels(pix, 0, bw, 0, 0, bw, bh);
+            return out;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private boolean isOnline() {

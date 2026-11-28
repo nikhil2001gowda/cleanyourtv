@@ -166,6 +166,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private WallpaperPlayer wallpaperPlayer;
     private OnlineWallpaperFetcher onlineWallpaperFetcher;
     private ImageView onlineWallpaperView;
+    private Bitmap blurredBackdrop;
+    private DockDecoration dockDecoration;
     private boolean hasWallpaper = false;
     private int currentFocusColor = 0xFF1E293B;
     private GlassView glass;
@@ -589,15 +591,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 OnlineWallpaperFetcher.ROTATION_INTERVAL_MS,
                 new OnlineWallpaperFetcher.Callback() {
                     @Override
-                    public void onWallpaperLoaded(Bitmap bitmap) {
+                    public void onWallpaperLoaded(Bitmap bitmap, Bitmap blurred) {
                         if (isFinishing() || isDestroyed()) return;
                         hasWallpaper = true;
                         ambientGlow = false;
+                        blurredBackdrop = blurred;
                         ambient.setVisibility(View.GONE);
                         ambient.setAlpha(0f);
                         sky.setVisibility(View.GONE);
                         onlineWallpaperView.setImageBitmap(bitmap);
                         onlineWallpaperView.setVisibility(View.VISIBLE);
+                        if (dockDecoration != null && grid != null) {
+                            dockDecoration.setBlurredBackdrop(blurred, root.getWidth(), root.getHeight());
+                            grid.invalidateItemDecorations();
+                        }
+                        if (clockBlock != null) clockBlock.invalidate();
                     }
 
                     @Override
@@ -605,12 +613,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         if (isFinishing() || isDestroyed()) return;
                         hasWallpaper = false;
                         ambientGlow = true;
+                        blurredBackdrop = null;
                         onlineWallpaperView.setImageDrawable(null);
                         onlineWallpaperView.setVisibility(View.GONE);
                         sky.setVisibility(View.VISIBLE);
                         ambient.setVisibility(View.VISIBLE);
                         setAmbient(currentFocusColor);
                         ambient.animate().alpha(1f).setDuration(300).start();
+                        if (dockDecoration != null && grid != null) {
+                            dockDecoration.setBlurredBackdrop(null, 0, 0);
+                            grid.invalidateItemDecorations();
+                        }
+                        if (clockBlock != null) clockBlock.invalidate();
                     }
                 });
         heroName = findViewById(R.id.heroName);
@@ -633,29 +647,60 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.topBarCard);
         if (clockBlock != null) {
-            float opRatio = cfg.dockOpacity / 100f;
-            int edgeAlpha = Math.max(16, Math.min(255, Math.round(cfg.dockOpacity * 0.7f)));
-            GradientDrawable tvosBg;
+            final float opRatio = cfg.dockOpacity / 100f;
+            final int edgeAlpha = Math.max(16, Math.min(255, Math.round(cfg.dockOpacity * 0.7f)));
+            final float cardRad = 24 * density;
             if (cfg.dockGlass) {
-                int topAlpha = Math.max(4, Math.round(0x38 * opRatio));
-                int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
-                int tintAlpha = Math.max(2, Math.round(0x1A * opRatio));
-                GradientDrawable tintLayer = new GradientDrawable();
-                tintLayer.setColor(tintAlpha << 24);
-                tintLayer.setCornerRadius(24 * density);
-                tvosBg = new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{(topAlpha << 24) | 0x00FFFFFF, (botAlpha << 24) | 0x00FFFFFF}
-                );
-                tvosBg.setCornerRadius(24 * density);
-                tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
-                clockBlock.setBackground(new android.graphics.drawable.LayerDrawable(
-                        new android.graphics.drawable.Drawable[]{tintLayer, tvosBg}));
+                final int topAlpha = Math.max(4, Math.round(0x38 * opRatio));
+                final int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
+                final int tintAlpha = Math.max(2, Math.round(0x1A * opRatio));
+                clockBlock.setBackground(new android.graphics.drawable.Drawable() {
+                    private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    private final android.graphics.Path clip = new android.graphics.Path();
+                    private final android.graphics.RectF rf = new android.graphics.RectF();
+                    private final android.graphics.Rect src = new android.graphics.Rect();
+                    private final int[] loc = new int[2];
+
+                    @Override
+                    public void draw(@NonNull android.graphics.Canvas c) {
+                        android.graphics.Rect b = getBounds();
+                        rf.set(b);
+                        if (blurredBackdrop != null && !blurredBackdrop.isRecycled() && root.getWidth() > 0 && root.getHeight() > 0) {
+                            clockBlock.getLocationInWindow(loc);
+                            android.graphics.RectF onScreen = new android.graphics.RectF(
+                                    loc[0] + b.left, loc[1] + b.top, loc[0] + b.right, loc[1] + b.bottom);
+                            DockDecoration.mapCenterCropRect(onScreen, root.getWidth(), root.getHeight(), blurredBackdrop, src);
+                            clip.reset();
+                            clip.addRoundRect(rf, cardRad, cardRad, android.graphics.Path.Direction.CW);
+                            c.save();
+                            c.clipPath(clip);
+                            c.drawBitmap(blurredBackdrop, src, rf, p);
+                            c.restore();
+                        }
+                        p.setShader(null);
+                        p.setStyle(android.graphics.Paint.Style.FILL);
+                        p.setColor(tintAlpha << 24);
+                        c.drawRoundRect(rf, cardRad, cardRad, p);
+                        p.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.bottom,
+                                (topAlpha << 24) | 0x00FFFFFF, (botAlpha << 24) | 0x00FFFFFF,
+                                android.graphics.Shader.TileMode.CLAMP));
+                        c.drawRoundRect(rf, cardRad, cardRad, p);
+                        p.setShader(null);
+                        p.setStyle(android.graphics.Paint.Style.STROKE);
+                        p.setStrokeWidth(Math.max(1f, density));
+                        p.setColor((edgeAlpha << 24) | 0x00FFFFFF);
+                        c.drawRoundRect(rf, cardRad, cardRad, p);
+                    }
+
+                    @Override public void setAlpha(int alpha) {}
+                    @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+                    @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+                });
             } else {
                 int alpha = Math.max(0, Math.min(255, Math.round(cfg.dockOpacity * 2.55f)));
                 int fill = (alpha << 24) | 0x141416;
-                tvosBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill, fill});
-                tvosBg.setCornerRadius(24 * density);
+                GradientDrawable tvosBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill, fill});
+                tvosBg.setCornerRadius(cardRad);
                 tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
                 clockBlock.setBackground(tvosBg);
             }
@@ -817,8 +862,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
+        if (dockRow) {
+            dockDecoration = new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
+                    singleRow, cfg.dockBandAll);
+            if (blurredBackdrop != null) dockDecoration.setBlurredBackdrop(blurredBackdrop, root.getWidth(), root.getHeight());
+            grid.addItemDecoration(dockDecoration);
+        }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
         if (animations && !reducedMotion) {

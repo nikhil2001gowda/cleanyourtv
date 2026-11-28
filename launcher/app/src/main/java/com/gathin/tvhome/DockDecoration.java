@@ -1,8 +1,10 @@
 package com.gathin.tvhome;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -18,7 +20,14 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final float density;
     private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint blurPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF rect = new RectF();
+    private final Path clipPath = new Path();
+    private final Rect srcRect = new Rect();
+    private final int[] parentLoc = new int[2];
+    private Bitmap blurred;
+    private int screenW, screenH;
+    private int curParentX, curParentY;
 
     /** Extra band below the tiles for their names (always_show_names), in px. */
     private final float namesRoom;
@@ -65,6 +74,27 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         edge.setColor((edgeAlpha << 24) | 0x00FFFFFF);
     }
 
+    void setBlurredBackdrop(Bitmap blurred, int screenW, int screenH) {
+        this.blurred = blurred;
+        this.screenW = screenW;
+        this.screenH = screenH;
+    }
+
+    static void mapCenterCropRect(RectF dstOnScreen, int screenW, int screenH, Bitmap bmp, Rect outSrc) {
+        int bw = bmp.getWidth();
+        int bh = bmp.getHeight();
+        float scale = Math.max(screenW / (float) bw, screenH / (float) bh);
+        float scaledW = bw * scale;
+        float scaledH = bh * scale;
+        float dx = (screenW - scaledW) * 0.5f;
+        float dy = (screenH - scaledH) * 0.5f;
+        int l = Math.max(0, Math.min(bw - 1, Math.round((dstOnScreen.left - dx) / scale)));
+        int t = Math.max(0, Math.min(bh - 1, Math.round((dstOnScreen.top - dy) / scale)));
+        int r = Math.max(l + 1, Math.min(bw, Math.round((dstOnScreen.right - dx) / scale)));
+        int b = Math.max(t + 1, Math.min(bh, Math.round((dstOnScreen.bottom - dy) / scale)));
+        outSrc.set(l, t, r, b);
+    }
+
     /** Concentric corners: the band's radius is the tiles' radius plus the band's padding around them. */
     static float radiusPx(float tileRadiusPx, float paddingPx) {
         return tileRadiusPx + paddingPx;
@@ -94,6 +124,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     @Override
     public void onDraw(@NonNull Canvas c, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
         if (!bandVisible) return;
+        parent.getLocationInWindow(parentLoc);
+        curParentX = parentLoc[0];
+        curParentY = parentLoc[1];
         RecyclerView.Adapter<?> a = parent.getAdapter();
         int totalApps = a instanceof AppAdapter ? ((AppAdapter) a).appCount() : dockSize;
         int underCount = totalApps - dockSize;
@@ -180,6 +213,17 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     private void drawBand(Canvas c, RectF r, float rad, int topAlpha, int botAlpha) {
         if (lightGlass) {
+            if (blurred != null && !blurred.isRecycled() && screenW > 0 && screenH > 0) {
+                RectF onScreen = new RectF(r.left + curParentX, r.top + curParentY,
+                        r.right + curParentX, r.bottom + curParentY);
+                mapCenterCropRect(onScreen, screenW, screenH, blurred, srcRect);
+                clipPath.reset();
+                clipPath.addRoundRect(r, rad, rad, Path.Direction.CW);
+                c.save();
+                c.clipPath(clipPath);
+                c.drawBitmap(blurred, srcRect, r, blurPaint);
+                c.restore();
+            }
             int tintAlpha = Math.max(2, Math.round(0x1A * (opacity / 100f)));
             band.setShader(null);
             band.setColor(tintAlpha << 24);
