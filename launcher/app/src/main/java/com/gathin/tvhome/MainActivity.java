@@ -587,11 +587,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (clockBlock != null) {
             GradientDrawable tvosBg = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x331E1E26, 0x2414141A}
+                    new int[]{0x4D1C2331, 0x36111620}
             );
-            tvosBg.setCornerRadius(20 * density);
-            tvosBg.setStroke((int) (1 * density), 0x33FFFFFF);
+            tvosBg.setCornerRadius(22 * density);
+            tvosBg.setStroke((int) (1 * density), 0x2BFFFFFF);
             clockBlock.setBackground(tvosBg);
+            View weatherPill = findViewById(R.id.weatherWidget);
+            if (weatherPill != null) {
+                GradientDrawable pillBg = new GradientDrawable();
+                pillBg.setColor(0x1AFFFFFF);
+                pillBg.setCornerRadius(100 * density);
+                pillBg.setStroke((int) (1 * density), 0x22FFFFFF);
+                weatherPill.setBackground(pillBg);
+            }
         }
         weatherIcon = findViewById(R.id.weatherIcon);
         weatherTemp = findViewById(R.id.weatherTemp);
