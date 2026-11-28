@@ -78,6 +78,54 @@ TV_HOST=<tv ip> tools/venv/bin/python -I tools/tv.py 'cmd notification disallow_
 
 No other notification pops up on screen after that. Undo with `allow_listener` and the same component.
 
+## Third set: 55OLED718/12
+
+A Philips 55OLED718/12 (OLED, Bulgaria) reports the same model, board and build. Debloated on 2026-10-27,
+wired Ethernet, lived with for six days. The details are at the end of `debloat.txt`; what differed:
+
+- **`demome` stayed**: `tools/disable.sh` skipped it on that unit because it requests `TV_INPUT_HARDWARE`.
+- **setupwraith and launcherx stayed enabled**, for Chromecast (setupwraith holds the Cast credentials) and the
+  saved Wi-Fi networks setupwraith owned. With launcherx disabled, setupwraith's `RecoveryActivity` took Home,
+  and `pm disable-user` on that one activity, or on launcherx's `.home.HomeActivity`, is refused
+  (`Shell cannot change component state`). The launcher went on with `STOCK_LAUNCHER=none HOME_KEY_SERVICE=1`.
+- **Home without the Google TV flash**: GlobalKey starts `launcherx/.home.HomeActivity` by component, so
+  `stock_home_redirect` alone showed Google TV for about 0.1 s on every Home press. With `"key_filter": true` and
+  `"home_long_press_home": true` in the theme, `HomeKeyService` takes the Home key first and Google TV never
+  starts (`ActivityTaskManager: START` shows only this launcher). The gear still opens the Philips quick panel
+  (`org.droidtv.philipstvdrawer`), and Apps opens this launcher.
+- **Volume**: the price of that is the volume ramp, as on the TA5 set: a held key moves one step. Firmware
+  applies only volume changes that come from a key; `media volume --adj` and `--set` from the shell changed
+  nothing, so `consume_volume_keys` cannot repeat it either. The owner chose no flicker over the ramp.
+- **Screensaver**: with `dreamx` disabled and still the selected screensaver, the TV went to sleep after the
+  10-minute screensaver timeout instead. Selecting the launcher's clock screensaver fixed it:
+  `settings put secure screensaver_components com.gathin.tvhome/.ClockDream`.
+- **Mimi kept**: with `io.mimi.sdk.service` and `io.mimi.tvapp` disabled, HBO Max dropped 33 to 46 % of its
+  frames in some playback sessions (`dumpsys media.metrics`; MediaTek's tunneled A/V sync failed at the start,
+  `DVB_DECCMD_AVSYNC`), with the CPU far from busy. After both were enabled again it played smoothly for the two days since.
+  One set and one app, so not proven, but worth keeping Mimi if a streaming app stutters.
+- **Second profile**: a second Google TV profile is Android user 10 with about 70 packages; the matching ones were
+  disabled with `pm disable-user --user 10`, which `tools/disable.sh` and `restore.sh` do not cover.
+- **Memory**: about 920 to 960 MB available with the launcher, a Home Assistant add-on and YouTube running.
+
+## Fourth set: 65OLED818/12
+
+A Philips 65OLED818/12 (OLED, Italy) reports the same model, board and build. On Wi-Fi with no tuner in use.
+Debloated on 2026-11-24 in four batches with a screenshot after each and two reboots; not yet lived with for days.
+The end of `debloat.txt` lists what differed.
+
+- **Home as on the third set**: the saved Wi-Fi network belonged to setupwraith, so it and launcherx stayed
+  enabled. The launcher went on with
+  `TV_HOST=<tv ip> STOCK_LAUNCHER=none HOME_KEY_SERVICE=1 launcher/build-and-install.sh`, with
+  `home_long_press_home` true and `stock_home_redirect` set to `com.google.android.apps.tv.launcherx` in
+  `launcher/app/src/main/res/values/config.xml`. At boot launcherx comes up for a moment and hands over to this
+  launcher. The owner pressed every remote button (Home short and held, gear, Apps, YouTube, Prime Video,
+  Source, mic) and all worked; a held volume key moves one step, as on the other sets.
+- **Home at every power-on**: Philips comes back to the last source. With `power_on_home_always` true and
+  `HOME_KEY_SERVICE=1`, HDMI 2 followed by sleep and wake came back to this launcher.
+- **DVB tuner input**: `pm disable-user` took it without `TVINPUT_ALLOW`, and the firmware enabled it again at
+  every boot. The retail demo was skipped by `tools/disable.sh`'s input-driver check, as on the third set.
+- **Inputs**: HDMI 1 to 4, Component and Composite listed in the launcher's Inputs menu after both reboots.
+
 ## Re-enable an app
 
 On the TV: Settings > Apps > See all apps > Show system apps (or "Disabled apps"), pick the app, Enable.

@@ -44,7 +44,10 @@ if [ -z "${JAVA_HOME:-}" ]; then
 fi
 export JAVA_HOME
 # Android Studio's default SDK location on macOS, then on Linux, then Homebrew's command-line tools.
-export ANDROID_HOME="${ANDROID_HOME:-$(for d in ~/Library/Android/sdk ~/Android/Sdk; do [ -d "$d" ] && echo "$d" && break; done)}"
+# Homebrew lives in /opt/homebrew on Apple silicon and in /usr/local on Intel, and a Mac that moved from one to
+# the other can still have its Homebrew in /usr/local. Without the second, such a Mac got the first written
+# into local.properties, and Gradle stopped with "SDK location not found".
+export ANDROID_HOME="${ANDROID_HOME:-$(for d in ~/Library/Android/sdk ~/Android/Sdk /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do [ -d "$d" ] && echo "$d" && break; done)}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
 export PATH="$JAVA_HOME/bin:$PATH"
 # local.properties is a Java properties file, where a backslash is an escape. Git Bash on Windows hands us
@@ -62,7 +65,13 @@ fi
 # Only a launcher we recognise is accepted: the answer can also be Android's chooser ("android"),
 # the setup wizard, or another third-party launcher, none of which should be disabled by accident.
 # Pass STOCK_LAUNCHER=<package> to name it yourself, or STOCK_LAUNCHER=none to disable nothing.
-KNOWN_STOCK_LAUNCHERS="com.google.android.tvlauncher com.google.android.apps.tv.launcherx com.google.android.leanbacklauncher com.mitv.tvhome"
+# ColorOS TV's com.heytap.tv.launcher stays out of the list below: recognising it would disable
+# the stock home, and the default applicationId is refused as Home on that firmware.
+# docs/devices/oppo-k9-55-oppocnm632.md.
+KNOWN_STOCK_LAUNCHERS="com.google.android.tvlauncher com.google.android.apps.tv.launcherx com.google.android.leanbacklauncher com.mitv.tvhome com.droidlogic.mboxlauncher"
+# A STOCK_LAUNCHER=none passed in keeps the stock launcher as Home on purpose (stock_home_redirect), so the Home
+# check after the install accepts it (#4070). The none picked below when Home is already ours does not.
+if [ "${STOCK_LAUNCHER:-}" = none ]; then KEEP_STOCK_HOME=1; else KEEP_STOCK_HOME=0; fi
 TV_MANUFACTURER=$("$PY" -I ../tools/tv.py 'getprop ro.product.manufacturer' 2>/dev/null | tr -d '\r' || true)
 IS_FIRE_TV=0
 if [ "$TV_MANUFACTURER" = "Amazon" ]; then
@@ -100,14 +109,25 @@ if [ -z "${STOCK_LAUNCHER:-}" ]; then
             echo "or run again with STOCK_LAUNCHER=<package to disable> or STOCK_LAUNCHER=none." >&2; exit 1
           fi
         else
-          echo "ERROR: Home currently resolves to '${HOME_PKG:-nothing}', which is not a stock launcher this script knows." >&2
-          echo "  android                                  = Android's launcher chooser (two launchers tie); pick a default on the TV first" >&2
-          echo "  com.google.android.tungsten.setupwraith  = Google TV's setup wizard; see README, Troubleshooting" >&2
-          echo "  anything else                            = another launcher is the default" >&2
-          echo "Run again with STOCK_LAUNCHER=<package to disable> or STOCK_LAUNCHER=none." >&2; exit 1
-        fi ;;
-    esac
-  fi
+          echo "ERROR: Home is Android's launcher chooser and $N known stock launchers claim Home: pick a default on the TV first," >&2
+          echo "or run again with STOCK_LAUNCHER=<package to disable> or STOCK_LAUNCHER=none." >&2
+          echo "HOME candidates on this TV: $(printf '%s' "$CLAIMANTS" | tr '\n' ' ')" >&2; exit 1
+        fi
+      else
+        # List the TV's actual HOME claimants so the message names the packages that could be passed as
+        # STOCK_LAUNCHER=, instead of leaving the reader to find them by hand (#3471).
+        CLAIMANTS=$("$PY" -I ../tools/tv.py 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' \
+          | tr -d '\r' | grep -o '[A-Za-z0-9_.]*/' | tr -d / | sort -u 2>/dev/null) || CLAIMANTS=""
+        echo "ERROR: Home currently resolves to '${HOME_PKG:-nothing}', which is not a stock launcher this script knows." >&2
+        echo "  android                                  = Android's launcher chooser (two launchers tie); pick a default on the TV first" >&2
+        echo "  com.google.android.tungsten.setupwraith  = Google TV's setup wizard; see README, Troubleshooting" >&2
+        echo "  anything else                            = another launcher is the default" >&2
+        if [ -n "$CLAIMANTS" ]; then
+          echo "HOME candidates on this TV: $(printf '%s' "$CLAIMANTS" | tr '\n' ' ')" >&2
+        fi
+        echo "Run again with STOCK_LAUNCHER=<package to disable> or STOCK_LAUNCHER=none." >&2; exit 1
+      fi ;;
+  esac
 fi
 echo "Stock launcher: $STOCK_LAUNCHER"
 HOME_QUERY='cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
@@ -184,9 +204,18 @@ else
     "pm grant com.gathin.tvhome android.permission.ACCESS_FINE_LOCATION 2>/dev/null; echo location-granted" \
     "cmd package compile -m speed -f com.gathin.tvhome" \
     "$DISABLE_STOCK" \
-    "cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity" \
     | "$PY" -I ../tools/tv.py --batch
 fi
+
+# set-home-activity on its own, so its result is read: our launcher is a HOME candidate whenever it
+# is installed, so the chooser check below cannot tell a successful switch from a failed one on its
+# own (#4068). `cmd package set-home-activity` prints "Success" when the preference took; anything
+# else (a SecurityException, "Failure", an empty answer from a dropped link) means it did not.
+SET_HOME_OUT=$("$PY" -I ../tools/tv.py 'cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity' 2>/dev/null || true)
+case "$SET_HOME_OUT" in
+  *Success*) SET_HOME_OK=yes ;;
+  *) SET_HOME_OK=no ;;
+esac
 
 # Home's owner, or an empty string when the TV cannot be reached (pipefail would otherwise make a
 # lost connection abort the script with no explanation).
@@ -231,9 +260,31 @@ if [ "$IS_FIRE_TV" -eq 1 ]; then
   echo "Fire TV: CleanMyTV and Home on Fire installed and configured as pure clean TV."
 else
   HOME_NOW=$(query_home)
+  # A second launcher (e.g. Projectivy at HOME priority 0) can keep claiming Home, so with no user
+  # default resolve-activity answers with Android's chooser ("android") even though set-home-activity
+  # succeeded. That is a correct handover, not a failure, as long as our launcher is a HOME claimant;
+  # rolling back there undid a good state on a Haier MatrixTV EE (#4068). But our launcher is a HOME
+  # candidate whenever it is installed, so "ours is a claimant" alone would also accept a chooser left
+  # by a set-home-activity that did not take. Keep the handover only when set-home-activity answered
+  # Success (SET_HOME_OK above) and our launcher is among the claimants; otherwise fall through to the
+  # rollback below.
+  if [ "$HOME_NOW" = android ] && [ "$SET_HOME_OK" = yes ]; then
+    CLAIMANTS=$("$PY" -I ../tools/tv.py 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' \
+      | tr -d '\r' | grep -o '[A-Za-z0-9_.]*/' | tr -d / | sort -u)
+    if printf '%s\n' "$CLAIMANTS" | grep -qx com.gathin.tvhome; then
+      HOME_NOW=com.gathin.tvhome/chooser
+      echo "Home is Android's chooser; set-home-activity reported Success and com.gathin.tvhome is a registered HOME candidate (a second launcher also claims Home), so the handover is kept."
+    fi
+  fi
   case "$HOME_NOW" in
     com.gathin.tvhome/*) echo "Home now resolves to $HOME_NOW" ;;
     *)
+      if [ -n "$HOME_NOW" ] && [ "$KEEP_STOCK_HOME" = 1 ]; then
+        echo "Home stays $HOME_NOW, as STOCK_LAUNCHER=none disabled nothing (stock_home_redirect)."
+        if [ "${HOME_KEY_SERVICE:-0}" != 1 ]; then
+          echo "Without HOME_KEY_SERVICE=1 nothing sends Home here; run again with it for stock_home_redirect."
+        fi
+      else
       if [ -z "$HOME_NOW" ]; then
         echo "ERROR: the TV stopped answering while Home was being switched, so the outcome is unknown." >&2
       else
@@ -244,7 +295,8 @@ else
         echo "On Google TV this usually means com.google.android.tungsten.setupwraith also claims Home: add it to" >&2
         echo "your debloat list (see README, Troubleshooting), apply the list, then run this script again." >&2
       fi
-      exit 1 ;;
+        exit 1
+      fi ;;
   esac
 fi
 
@@ -255,7 +307,7 @@ fi
 #                         It also handles input_key_keycodes and app_keys (config.xml or a theme; a YouTube button)
 #   HOME_KEY_SERVICE=1    remotes whose Home button sends KEYCODE_ALL_APPS instead of HOME, e.g. Xiaomi
 #                         sticks: the key is routed to the launcher (HomeKeyService)
-#   RESTORE_KEY_SERVICES=1  grants WRITE_SECURE_SETTINGS, so that with restore_key_services (config.xml or a
+#   RESTORE_KEY_SERVICES=1  grants WRITE_SECURE_SETTINGS (a run without it revokes it), so that with restore_key_services (config.xml or a
 #                         theme) Home puts these helpers back after a force stop of the launcher
 # TCL firmware (TclAppBoot) refuses to bind an app's accessibility service while the app is not running unless it
 # holds the AUTO_START app-op, so grant it first; other TVs do not know the op and ignore it. Builds name it
@@ -270,7 +322,35 @@ enable_service() {   # appends to enabled_accessibility_services without droppin
 }
 if [ "${INPUT_KEY_SERVICE:-0}" = 1 ]; then enable_service InputKeyService; fi
 if [ "${HOME_KEY_SERVICE:-0}" = 1 ]; then enable_service HomeKeyService; fi
+# The grant follows the switch on every install: pm install -r keeps a grant, so a run without the switch takes it
+# back. WRITE_SECURE_SETTINGS opens every secure and global setting, not only the accessibility list.
+# tv.py does not hand back the TV shell's exit status, so each side prints its marker only once dumpsys shows the
+# state it wants, and the install stops when the marker is missing. The revoke is judged by the package's
+# permission state rather than pm's exit status, so a permission that was never granted counts as revoked; on
+# Android 8 to 11 a revoked install permission leaves only the requested-permissions entry. A dumpsys that does
+# not list the permission at all, fails, or ran out of time (it says DUMP TIMEOUT and still exits 0, cut off
+# before the granted line) prints nothing.
+SECURE=android.permission.WRITE_SECURE_SETTINGS
+READ="s=\$(dumpsys package com.gathin.tvhome) && case \"\$s\" in *\"DUMP TIMEOUT\"*) ;; *\"$SECURE: granted=true\"*)"
 if [ "${RESTORE_KEY_SERVICES:-0}" = 1 ]; then
-  "$PY" -I ../tools/tv.py "pm grant com.gathin.tvhome android.permission.WRITE_SECURE_SETTINGS && echo restore-granted"
+  STEP="pm grant com.gathin.tvhome $SECURE && $READ echo restore-granted ;; esac"; MARK=restore-granted
+  HINT="the launcher does not hold it, so restore_key_services cannot put the helpers back"
+else
+  STEP="pm revoke com.gathin.tvhome $SECURE; $READ ;; *\"$SECURE\"*) echo secure-settings-revoked ;; esac"
+  MARK=secure-settings-revoked
+  HINT="the launcher may still hold it; run again with RESTORE_KEY_SERVICES=1 to keep it on purpose"
+fi
+# A tv.py that cannot reach the TV fails here too, and gets the same message instead of stopping the script bare.
+OUT=$("$PY" -I ../tools/tv.py "$STEP") || OUT=""
+echo "$OUT"
+# Only a line that is the marker and nothing else counts: the step's own text contains it too.
+ACK_FOUND=0
+while IFS= read -r line; do
+  if [ "${line%$'\r'}" = "$MARK" ]; then ACK_FOUND=1; break; fi
+done <<< "$OUT"
+if [ "$ACK_FOUND" != 1 ]; then
+  echo "ERROR: WRITE_SECURE_SETTINGS is not in the state this install asked for ($MARK missing): $HINT." >&2
+  echo "The launcher is installed and is Home. Check by hand: tools/tv.py 'dumpsys package com.gathin.tvhome' | grep $SECURE" >&2
+  exit 1
 fi
 echo "Installed. Press Home on the remote to see it."
