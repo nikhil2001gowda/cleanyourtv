@@ -903,9 +903,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
             // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
             if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
-            // A single row never shows the names under its tiles (the title above the row names the app), so the
-            // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
-            if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
+            // When rows_below_dock == 0 and names are hidden, align the dock band's bottom edge to 24dp
+            // from the screen bottom so it matches the topBarCard's 24dp top margin and maximizes wallpaper visibility.
+            if (MainActivity.this.dockRow && rowsBelowDock == 0 && !cfg.alwaysShowNames) {
+                int dockBandH = AppAdapter.tileHeightPx(tileW) + Math.round(28 * density);
+                want = Math.max(shelfClearance, h - dockBandH - Math.round(24 * density));
+            } else if (singleRow && !cfg.alwaysShowNames) {
+                want += (int) (29 * density);
+            }
             if (grid.getPaddingTop() != want) {
                 grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
                 // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
