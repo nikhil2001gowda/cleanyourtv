@@ -23,18 +23,19 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Fetches curated 4K/8K SFW 16:9 wallpapers from public APIs (Wallhaven SFW General + Bing UHD fallback)
- * when the TV is online, rotating every 5 minutes. When offline, shows the last fetched wallpaper or
- * invokes onWallpaperFailed() so Home falls back to dynamic app-reactive ambient glow.
+ * Fetches curated 4K UHD wallpapers from Microsoft Bing Daily across regional markets when the TV
+ * is online, rotating every 5 minutes. When offline, shows the last fetched wallpaper or invokes
+ * onWallpaperFailed() so Home falls back to dynamic app-reactive ambient glow.
  */
 final class OnlineWallpaperFetcher {
 
@@ -46,13 +47,8 @@ final class OnlineWallpaperFetcher {
     private static final String TAG = "OnlineWallpaper";
     static final long ROTATION_INTERVAL_MS = 5 * 60_000L;
     private static final int DIM_SCRIM = 0x40000000;
-    private static final String[] QUERIES = {
-            "nature landscape",
-            "minimalist dark",
-            "space nebula",
-            "mountain sunset",
-            "ocean aerial",
-            "abstract dark"
+    private static final String[] BING_MARKETS = {
+            "en-US", "en-IN", "en-GB", "ja-JP", "de-DE", "fr-FR", "en-CA", "en-AU"
     };
 
     private final Context context;
@@ -177,8 +173,7 @@ final class OnlineWallpaperFetcher {
     private Bitmap fetchFreshOnline() {
         try {
             if (pool.isEmpty() || poolIndex >= pool.size() - 1) {
-                refillPoolFromWallhaven();
-                if (pool.isEmpty()) refillPoolFromBing();
+                refillPoolFromBing();
                 poolIndex = -1;
             }
             for (int attempts = 0; attempts < 3 && !pool.isEmpty(); attempts++) {
@@ -195,52 +190,26 @@ final class OnlineWallpaperFetcher {
         return null;
     }
 
-    private void refillPoolFromWallhaven() {
-        try {
-            String q = URLEncoder.encode(QUERIES[random.nextInt(QUERIES.length)], "UTF-8");
-            String api = "https://wallhaven.cc/api/v1/search?q=" + q
-                    + "&categories=100&purity=100&atleast=3840x2160&ratios=16x9&sorting=toplist&topRange=1y";
-            String body = httpGetText(api);
-            if (body == null) return;
-            JSONObject root = new JSONObject(body);
-            JSONArray data = root.optJSONArray("data");
-            if (data == null || data.length() == 0) return;
-
-            List<String> fresh = new ArrayList<>();
-            for (int i = 0; i < data.length(); i++) {
-                JSONObject item = data.optJSONObject(i);
-                if (item == null) continue;
-                if (!"sfw".equals(item.optString("purity"))) continue;
-                if (!"general".equals(item.optString("category"))) continue;
-                String path = item.optString("path");
-                if (path.startsWith("https://")) fresh.add(path);
-            }
-            if (!fresh.isEmpty()) {
-                java.util.Collections.shuffle(fresh, random);
-                pool.clear();
-                pool.addAll(fresh);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Wallhaven API failed: " + t.getMessage());
-        }
-    }
-
     private void refillPoolFromBing() {
         try {
-            String body = httpGetText("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US");
-            if (body == null) return;
-            JSONObject root = new JSONObject(body);
-            JSONArray images = root.optJSONArray("images");
-            if (images == null || images.length() == 0) return;
-
-            List<String> fresh = new ArrayList<>();
-            for (int i = 0; i < images.length(); i++) {
-                JSONObject im = images.optJSONObject(i);
-                if (im == null) continue;
-                String base = im.optString("urlbase");
-                if (!base.isEmpty()) fresh.add("https://www.bing.com" + base + "_UHD.jpg");
+            Set<String> unique = new LinkedHashSet<>();
+            int start = random.nextInt(BING_MARKETS.length);
+            for (int m = 0; m < 3; m++) {
+                String mkt = BING_MARKETS[(start + m) % BING_MARKETS.length];
+                String body = httpGetText("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&uhd=1&mkt=" + mkt);
+                if (body == null) continue;
+                JSONObject root = new JSONObject(body);
+                JSONArray images = root.optJSONArray("images");
+                if (images == null) continue;
+                for (int i = 0; i < images.length(); i++) {
+                    JSONObject im = images.optJSONObject(i);
+                    if (im == null) continue;
+                    String base = im.optString("urlbase");
+                    if (!base.isEmpty()) unique.add("https://www.bing.com" + base + "_UHD.jpg");
+                }
             }
-            if (!fresh.isEmpty()) {
+            if (!unique.isEmpty()) {
+                List<String> fresh = new ArrayList<>(unique);
                 java.util.Collections.shuffle(fresh, random);
                 pool.clear();
                 pool.addAll(fresh);
