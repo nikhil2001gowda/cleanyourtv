@@ -153,12 +153,12 @@ final class OnlineWallpaperFetcher {
         });
     }
 
-    /** Pure-downscale backdrop (240x135) — bilinear softness, no box blur, no mush. */
+    /** Pure-downscale backdrop (480x270) — light frosted softness, minimal blur. */
     static Bitmap createBlurredBackdrop(Bitmap src) {
         if (src == null || src.isRecycled()) return null;
         try {
-            int bw = 240;
-            int bh = Math.max(135, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
+            int bw = 480;
+            int bh = Math.max(270, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
             Bitmap small = Bitmap.createScaledBitmap(src, bw, bh, true);
             if (small == src) return small.copy(Bitmap.Config.ARGB_8888, false);
             return small;
