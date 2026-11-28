@@ -181,7 +181,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         float even = evenPadding ? evenPaddingPx(inner, dockSize, cardWidth, room) : 0f;
         float sidePad = 22 * density;
         float side = Math.max(0f, Math.min(sidePad, sideMargin));
-        float pad = 14 * density;
+        float pad = 18 * density;
         float radius = AppAdapter.cornerRadius(cardWidth, density);
         radius = evenPadding ? radiusPx(radius, even) : 26 * density;
 
