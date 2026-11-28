@@ -46,7 +46,6 @@ final class OnlineWallpaperFetcher {
 
     private static final String TAG = "OnlineWallpaper";
     static final long ROTATION_INTERVAL_MS = 5 * 60_000L;
-    private static final int DIM_SCRIM = 0x40000000;
     private static final String[] BING_MARKETS = {
             "en-US", "en-IN", "en-GB", "ja-JP", "de-DE", "fr-FR", "en-CA", "en-AU"
     };
@@ -154,50 +153,48 @@ final class OnlineWallpaperFetcher {
         });
     }
 
-    /** Fast downscaled 2-pass box blur (~160x90) for zero-lag tvOS frosted glass on any Android TV (API 26+). */
+    /** Subtle ~10% frosted blur (480x270, 1 pass radius 2) for tvOS glass cards without heavy mush. */
     static Bitmap createBlurredBackdrop(Bitmap src) {
         if (src == null || src.isRecycled()) return null;
         try {
-            int bw = 160;
-            int bh = Math.max(45, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
+            int bw = 480;
+            int bh = Math.max(135, Math.round(bw * (src.getHeight() / (float) Math.max(1, src.getWidth()))));
             Bitmap small = Bitmap.createScaledBitmap(src, bw, bh, true);
             Bitmap out = small.copy(Bitmap.Config.ARGB_8888, true);
             if (small != src) small.recycle();
             int[] pix = new int[bw * bh];
             int[] tmp = new int[bw * bh];
             out.getPixels(pix, 0, bw, 0, 0, bw, bh);
-            int r = 6;
-            for (int pass = 0; pass < 2; pass++) {
-                // Horizontal
-                for (int y = 0; y < bh; y++) {
-                    int row = y * bw;
-                    for (int x = 0; x < bw; x++) {
-                        int rs = 0, gs = 0, bs = 0, c = 0;
-                        int x0 = Math.max(0, x - r), x1 = Math.min(bw - 1, x + r);
-                        for (int k = x0; k <= x1; k++) {
-                            int p = pix[row + k];
-                            rs += (p >> 16) & 0xff;
-                            gs += (p >> 8) & 0xff;
-                            bs += p & 0xff;
-                            c++;
-                        }
-                        tmp[row + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
-                    }
-                }
-                // Vertical
+            int r = 2;
+            // Horizontal
+            for (int y = 0; y < bh; y++) {
+                int row = y * bw;
                 for (int x = 0; x < bw; x++) {
-                    for (int y = 0; y < bh; y++) {
-                        int rs = 0, gs = 0, bs = 0, c = 0;
-                        int y0 = Math.max(0, y - r), y1 = Math.min(bh - 1, y + r);
-                        for (int k = y0; k <= y1; k++) {
-                            int p = tmp[k * bw + x];
-                            rs += (p >> 16) & 0xff;
-                            gs += (p >> 8) & 0xff;
-                            bs += p & 0xff;
-                            c++;
-                        }
-                        pix[y * bw + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
+                    int rs = 0, gs = 0, bs = 0, c = 0;
+                    int x0 = Math.max(0, x - r), x1 = Math.min(bw - 1, x + r);
+                    for (int k = x0; k <= x1; k++) {
+                        int p = pix[row + k];
+                        rs += (p >> 16) & 0xff;
+                        gs += (p >> 8) & 0xff;
+                        bs += p & 0xff;
+                        c++;
                     }
+                    tmp[row + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
+                }
+            }
+            // Vertical
+            for (int x = 0; x < bw; x++) {
+                for (int y = 0; y < bh; y++) {
+                    int rs = 0, gs = 0, bs = 0, c = 0;
+                    int y0 = Math.max(0, y - r), y1 = Math.min(bh - 1, y + r);
+                    for (int k = y0; k <= y1; k++) {
+                        int p = tmp[k * bw + x];
+                        rs += (p >> 16) & 0xff;
+                        gs += (p >> 8) & 0xff;
+                        bs += p & 0xff;
+                        c++;
+                    }
+                    pix[y * bw + x] = 0xff000000 | ((rs / c) << 16) | ((gs / c) << 8) | (bs / c);
                 }
             }
             out.setPixels(pix, 0, bw, 0, 0, bw, bh);
@@ -337,14 +334,8 @@ final class OnlineWallpaperFetcher {
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = sample;
-            opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            opts.inMutable = true;
-            Bitmap bmp = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-            if (bmp == null) return null;
-            if (bmp.isMutable()) {
-                new Canvas(bmp).drawColor(DIM_SCRIM);
-            }
-            return bmp;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
         } catch (Throwable t) {
             return null;
         }
