@@ -121,6 +121,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean rtlAppGrid;
     private static final long MINUTE_MS = 60_000L;
     private static final long STATS_MS = 10_000L;
+    private static final long AUTO_OPTIMIZE_MS = 5 * 60_000L;
+    private final java.util.concurrent.ExecutorService optimizerExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final Runnable autoOptimizeRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isDestroyed() || stopped) return;
+            clearCacheAndOptimize(false);
+            handler.postDelayed(this, AUTO_OPTIMIZE_MS);
+        }
+    };
     /**
      * 2025-01-01. TVs without a clock battery boot at the epoch (08:00 in China) and keep it until network
      * time arrives; the clock, date and greeting stay hidden before then.
@@ -1220,6 +1231,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Cache clearing and memory optimization triggered by Home button while on launcher. */
     private void clearCacheAndOptimize() {
+        clearCacheAndOptimize(true);
+    }
+
+    private void clearCacheAndOptimize(boolean showToast) {
         try {
             java.io.File cacheDir = getCacheDir();
             if (cacheDir != null && cacheDir.isDirectory()) {
@@ -1247,10 +1262,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     wmg.getMethod("trimMemory", int.class).invoke(instance, TRIM_MEMORY_COMPLETE);
                 }
             } catch (Throwable ignored) {}
+            trimOtherThirdPartyApps(null);
             System.gc();
-            System.runFinalization();
-            Toast.makeText(this, "⚡ Cache Cleared • Memory Optimized", Toast.LENGTH_SHORT).show();
+            updateRamPill();
+            if (showToast) {
+                Toast.makeText(this, "⚡ Cache Cleared • Memory Optimized", Toast.LENGTH_SHORT).show();
+            }
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Keeps only one third-party/OTT app in memory at a time by safely asking ActivityManager to trim
+     * other idle third-party background processes. Never touches this launcher, Home on Fire, or any
+     * Fire OS / Android / Google system package.
+     */
+    void trimOtherThirdPartyApps(String keepPackage) {
+        if (optimizerExecutor.isShutdown()) return;
+        final String selfPkg = getPackageName();
+        optimizerExecutor.execute(() -> {
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                PackageManager pm = getPackageManager();
+                if (am == null || pm == null) return;
+                List<ApplicationInfo> installed = pm.getInstalledApplications(0);
+                for (ApplicationInfo ai : installed) {
+                    String pkg = ai.packageName;
+                    if (pkg == null || pkg.equals(selfPkg) || pkg.equals("io.github.toolicious.homeonfire")) continue;
+                    if (pkg.equals(keepPackage)) continue;
+                    if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                    if (pkg.startsWith("com.amazon.") || pkg.startsWith("com.android.") || pkg.equals("android")
+                            || pkg.startsWith("com.google.android.") || pkg.startsWith("com.mediatek.")) continue;
+                    am.killBackgroundProcesses(pkg);
+                }
+            } catch (Throwable ignored) {}
+        });
     }
 
     private static void deleteDirContents(java.io.File dir) {
@@ -1385,6 +1430,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         clockRefresh.start();   // with timeReceiver: while Home is visible, paused or not
         tileRefresh.onStart();
         if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.start();
+        handler.removeCallbacks(autoOptimizeRunnable);
+        handler.postDelayed(autoOptimizeRunnable, AUTO_OPTIMIZE_MS);
 
         // Re-enable Home hijacking so CleanMyTV stays default launcher while active
         try {
@@ -1691,6 +1738,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         stopped = true;
         tileRefresh.onStop();
         if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.stop();
+        handler.removeCallbacks(autoOptimizeRunnable);
         onTrimMemory(TRIM_MEMORY_UI_HIDDEN);
         try {
             Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
@@ -1753,6 +1801,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
         wallpaperPlayer.close();
         if (onlineWallpaperFetcher != null) onlineWallpaperFetcher.destroy();
+        optimizerExecutor.shutdownNow();
         ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);   // as registered
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) tim.unregisterCallback(inputCallback);
@@ -3841,6 +3890,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void open(Intent i) {
+        String targetPkg = i.getPackage();
+        if (targetPkg == null && i.getComponent() != null) targetPkg = i.getComponent().getPackageName();
+        if (targetPkg != null && !targetPkg.equals(getPackageName())) {
+            trimOtherThirdPartyApps(targetPkg);
+        }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(i);
