@@ -639,18 +639,26 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (cfg.dockGlass) {
                 int topAlpha = Math.max(4, Math.round(0x38 * opRatio));
                 int botAlpha = Math.max(2, Math.round(0x14 * opRatio));
+                int tintAlpha = Math.max(2, Math.round(0x1A * opRatio));
+                GradientDrawable tintLayer = new GradientDrawable();
+                tintLayer.setColor(tintAlpha << 24);
+                tintLayer.setCornerRadius(24 * density);
                 tvosBg = new GradientDrawable(
                         GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{(topAlpha << 24) | 0x00FFFFFF, (botAlpha << 24) | 0x00FFFFFF}
                 );
+                tvosBg.setCornerRadius(24 * density);
+                tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
+                clockBlock.setBackground(new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{tintLayer, tvosBg}));
             } else {
                 int alpha = Math.max(0, Math.min(255, Math.round(cfg.dockOpacity * 2.55f)));
                 int fill = (alpha << 24) | 0x141416;
                 tvosBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill, fill});
+                tvosBg.setCornerRadius(24 * density);
+                tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
+                clockBlock.setBackground(tvosBg);
             }
-            tvosBg.setCornerRadius(24 * density);
-            tvosBg.setStroke(Math.max(1, Math.round(density)), (edgeAlpha << 24) | 0x00FFFFFF);
-            clockBlock.setBackground(tvosBg);
             View weatherPill = findViewById(R.id.weatherWidget);
             if (weatherPill != null) {
                 GradientDrawable pillBg = new GradientDrawable();

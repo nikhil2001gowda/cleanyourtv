@@ -180,6 +180,10 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     private void drawBand(Canvas c, RectF r, float rad, int topAlpha, int botAlpha) {
         if (lightGlass) {
+            int tintAlpha = Math.max(2, Math.round(0x1A * (opacity / 100f)));
+            band.setShader(null);
+            band.setColor(tintAlpha << 24);
+            c.drawRoundRect(r, rad, rad, band);
             band.setShader(new LinearGradient(0, r.top, 0, r.bottom,
                     (topAlpha << 24) | 0x00FFFFFF, (botAlpha << 24) | 0x00FFFFFF,
                     Shader.TileMode.CLAMP));
