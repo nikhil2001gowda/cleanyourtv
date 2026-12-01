@@ -3048,11 +3048,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override public RecyclerView.ViewHolder createRecommendationRow(ViewGroup parent, int rowKind) {
         RecommendationsView.RowHolder holder = RecommendationsView.createRow(
                 this, recommendationFetcher, new RecommendationsView.Listener() {
-                    @Override public void onPosterFocused(View rowRoot) {
+                    @Override public void onPosterFocused(View rowRoot, View focusedRow) {
                         hideGlass();
                         hideHero();
                         int pad = Math.round(16 * density);
-                        revealRect.set(0, -pad, rowRoot.getWidth(), rowRoot.getHeight() + pad);
+                        int top = (focusedRow == null || focusedRow == rowRoot) ? 0 : focusedRow.getTop();
+                        int h = (focusedRow == null) ? rowRoot.getHeight() : focusedRow.getHeight();
+                        revealRect.set(0, top - pad, rowRoot.getWidth(), top + h + pad);
                         grid.requestChildRectangleOnScreen(rowRoot, revealRect, reducedMotion || !animations);
                     }
 

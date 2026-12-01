@@ -33,7 +33,7 @@ import java.util.List;
 final class RecommendationsView {
 
     interface Listener {
-        void onPosterFocused(View rowRoot);
+        void onPosterFocused(View rowRoot, View focusedRow);
         void onNavigateUpFromTopRow();
         Bitmap getBlurredWallpaper();
     }
@@ -394,7 +394,7 @@ final class RecommendationsView {
             }
 
             h.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-                if (hasFocus) listener.onPosterFocused(focusTarget);
+                if (hasFocus) listener.onPosterFocused(rowRoot, focusTarget);
                 h.focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 v.animate()
                         .scaleX(hasFocus ? 1.07f : 1f)
