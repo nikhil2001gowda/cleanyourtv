@@ -58,7 +58,7 @@ final class MovieDetailsDialog {
         scrim.setOnClickListener(v -> dialog.dismiss());
 
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
-        int cardW = Math.min(Math.round(screenW * 0.82f), Math.round(840 * d));
+        int cardW = Math.min(Math.round(screenW * 0.84f), Math.round(880 * d));
 
         FrameLayout card = new FrameLayout(activity);
         card.setClickable(true);
@@ -72,60 +72,44 @@ final class MovieDetailsDialog {
             }
         });
 
-        // Frosted dark glass card background
-        card.setBackground(new Drawable() {
-            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            final RectF rf = new RectF();
-            final Path path = new Path();
+        // Solid opaque dark base so home wallpaper never bleeds through
+        GradientDrawable solidBase = new GradientDrawable();
+        solidBase.setColor(0xFF0A0E17);
+        solidBase.setCornerRadius(cardRad);
+        card.setBackground(solidBase);
 
-            @Override
-            public void draw(@NonNull Canvas c) {
-                rf.set(getBounds());
-                if (blurredWallpaper != null && !blurredWallpaper.isRecycled()) {
-                    path.reset();
-                    path.addRoundRect(rf, cardRad, cardRad, Path.Direction.CW);
-                    c.save();
-                    c.clipPath(path);
-                    c.drawBitmap(blurredWallpaper, null, rf, bp);
-                    c.restore();
-                }
-                p.setShader(null);
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(0xD80C101B);
-                c.drawRoundRect(rf, cardRad, cardRad, p);
-
-                p.setShader(new LinearGradient(0, rf.top, 0, rf.bottom,
-                        0x26FFFFFF, 0x0AFFFFFF, Shader.TileMode.CLAMP));
-                c.drawRoundRect(rf, cardRad, cardRad, p);
-
-                p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(1f, d));
-                p.setColor(0x40FFFFFF);
-                c.drawRoundRect(rf, cardRad, cardRad, p);
-            }
-
-            @Override public void setAlpha(int alpha) {}
-            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
-            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-        });
-
-        // Full-bleed Backdrop Image at top
+        // Full-bleed Backdrop covering the ENTIRE popup card
         ImageView backdropView = new ImageView(activity);
         backdropView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        backdropView.setAlpha(0.45f);
-        FrameLayout.LayoutParams bdLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(280 * d));
-        card.addView(backdropView, bdLp);
+        backdropView.setAlpha(0.72f);
+        card.addView(backdropView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Gradient fade over backdrop into card body
-        View backdropScrim = new View(activity);
-        backdropScrim.setBackground(new GradientDrawable(
+        // Horizontal cinematic scrim (darker on left for text, open on right for backdrop art)
+        View horizScrim = new View(activity);
+        horizScrim.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xEA0A0E17, 0xA80A0E17, 0x480A0E17}));
+        card.addView(horizScrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Vertical cinematic scrim (darker at bottom for Where to Watch section)
+        View vertScrim = new View(activity);
+        vertScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x220C101B, 0xCC0C101B, 0xFF0C101B}));
-        card.addView(backdropScrim, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(285 * d)));
+                new int[]{0x330A0E17, 0x990A0E17, 0xEE0A0E17}));
+        card.addView(vertScrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Crisp 1dp inner glass border over the full card
+        View borderOverlay = new View(activity);
+        GradientDrawable borderBg = new GradientDrawable();
+        borderBg.setColor(Color.TRANSPARENT);
+        borderBg.setCornerRadius(cardRad);
+        borderBg.setStroke(Math.max(1, Math.round(d)), 0x44FFFFFF);
+        borderOverlay.setBackground(borderBg);
+        card.addView(borderOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Content ScrollView
         ScrollView scroll = new ScrollView(activity);
@@ -324,11 +308,12 @@ final class MovieDetailsDialog {
             if (returnFocusTo != null) returnFocusTo.post(returnFocusTo::requestFocus);
         });
 
-        // Load initial poster/backdrop immediately
+        // Load initial poster/backdrop immediately (fallback to poster if no backdrop)
         fetcher.loadBitmap(item.posterUrl(), bmp -> {
             if (bmp != null) posterView.setImageBitmap(bmp);
         });
-        fetcher.loadBitmap(item.backdropUrl(), bmp -> {
+        String initialBg = item.backdropUrl() != null ? item.backdropUrl() : item.posterUrl();
+        fetcher.loadBitmap(initialBg, bmp -> {
             if (bmp != null) backdropView.setImageBitmap(bmp);
         });
 
