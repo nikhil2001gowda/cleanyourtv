@@ -63,8 +63,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         void onTileLongPress(int position, View card);
         void onLibraryUp();
         void onLibraryDown();
-        View createRecommendationsView(ViewGroup parent);
-        void bindRecommendationsView();
+        RecyclerView.ViewHolder createRecommendationRow(ViewGroup parent, int rowKind);
+        void bindRecommendationRow(RecyclerView.ViewHolder holder, int rowKind);
         /** A tile whose launch_actions entry is "input:<id>": switch to that TV input instead of opening an app. */
         void onOpenInput(String inputId);
     }
@@ -415,8 +415,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @NonNull
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        if (viewType == 2) {
-            return new RecyclerView.ViewHolder(listener.createRecommendationsView(parent)) { };
+        if (viewType >= 2 && viewType <= 4) {
+            return listener.createRecommendationRow(parent, viewType - 2);
         }
         if (viewType == 1) {
             View row = LayoutInflater.from(ctx).inflate(R.layout.row_app_library, parent, false);
@@ -483,7 +483,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @SuppressWarnings("deprecation")
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         if (isRecommendationsAt(position)) {
-            listener.bindRecommendationsView();
+            listener.bindRecommendationRow(holder, recommendationRowKind(position));
             return;
         }
         if (isLibraryAt(position)) return;
@@ -592,29 +592,36 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public int getItemCount() {
-        return items.size() + (showLibrary ? 1 : 0) + (showRecommendations ? 1 : 0);
+        return items.size() + (showLibrary ? 1 : 0) + (showRecommendations ? 3 : 0);
     }
 
     int appCount() { return items.size(); }
 
     boolean isLibraryAt(int position) { return showLibrary && position == items.size(); }
 
+    int recommendationStartPos() { return items.size() + (showLibrary ? 1 : 0); }
+
     boolean isRecommendationsAt(int position) {
-        return showRecommendations && position == items.size() + (showLibrary ? 1 : 0);
+        int start = recommendationStartPos();
+        return showRecommendations && position >= start && position < start + 3;
+    }
+
+    int recommendationRowKind(int position) {
+        return position - recommendationStartPos();
     }
 
     boolean hasRecommendations() { return showRecommendations; }
 
     void setShowRecommendations(boolean show) {
         if (this.showRecommendations == show) return;
-        int pos = items.size() + (showLibrary ? 1 : 0);
+        int pos = recommendationStartPos();
         this.showRecommendations = show;
-        if (show) notifyItemInserted(pos);
-        else notifyItemRemoved(pos);
+        if (show) notifyItemRangeInserted(pos, 3);
+        else notifyItemRangeRemoved(pos, 3);
     }
 
     @Override public int getItemViewType(int position) {
-        if (isRecommendationsAt(position)) return 2;
+        if (isRecommendationsAt(position)) return 2 + recommendationRowKind(position);
         return isLibraryAt(position) ? 1 : 0;
     }
 
@@ -625,7 +632,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public long getItemId(int position) {
-        if (isRecommendationsAt(position)) return Long.MIN_VALUE + 1;
+        if (isRecommendationsAt(position)) return Long.MIN_VALUE + 1 + recommendationRowKind(position);
         return isLibraryAt(position) ? Long.MIN_VALUE : items.get(position).component.flattenToShortString().hashCode();
     }
 

@@ -166,7 +166,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private WallpaperPlayer wallpaperPlayer;
     private OnlineWallpaperFetcher onlineWallpaperFetcher;
     private RecommendationFetcher recommendationFetcher;
-    private RecommendationsView recommendationsView;
+    private final RecommendationsView.RowHolder[] recRows = new RecommendationsView.RowHolder[3];
     private RecommendationFetcher.HomeData recommendationData;
     private ImageView onlineWallpaperView;
     private Bitmap blurredBackdrop;
@@ -634,7 +634,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         recommendationFetcher.fetchHome(data -> {
             if (isFinishing() || isDestroyed()) return;
             recommendationData = data;
-            if (recommendationsView != null) recommendationsView.bind(data);
+            for (int i = 0; i < recRows.length; i++) {
+                if (recRows[i] != null) RecommendationsView.bindRow(recRows[i], data, i);
+            }
             if (adapter != null && !singleRow) adapter.setShowRecommendations(true);
         });
         heroName = findViewById(R.id.heroName);
@@ -3043,48 +3045,54 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         focusRecommendations();
     }
 
-    @Override public View createRecommendationsView(ViewGroup parent) {
-        recommendationsView = new RecommendationsView(this, recommendationFetcher, new RecommendationsView.Listener() {
-            @Override public void onPosterFocused() {
-                hideGlass();
-                hideHero();
-            }
+    @Override public RecyclerView.ViewHolder createRecommendationRow(ViewGroup parent, int rowKind) {
+        RecommendationsView.RowHolder holder = RecommendationsView.createRow(
+                this, recommendationFetcher, new RecommendationsView.Listener() {
+                    @Override public void onPosterFocused(View rowRoot) {
+                        hideGlass();
+                        hideHero();
+                        int pad = Math.round(16 * density);
+                        revealRect.set(0, -pad, rowRoot.getWidth(), rowRoot.getHeight() + pad);
+                        grid.requestChildRectangleOnScreen(rowRoot, revealRect, reducedMotion || !animations);
+                    }
 
-            @Override public void onNavigateUpFromTopRow() {
-                if (adapter.isLibraryAt(adapter.appCount())) focusLibrary();
-                else onLibraryUp();
-            }
+                    @Override public void onNavigateUpFromTopRow() {
+                        if (adapter.isLibraryAt(adapter.appCount())) focusLibrary();
+                        else onLibraryUp();
+                    }
 
-            @Override public Bitmap getBlurredWallpaper() {
-                return blurredBackdrop;
-            }
-        });
-        if (recommendationData != null) recommendationsView.bind(recommendationData);
-        return recommendationsView.root;
+                    @Override public Bitmap getBlurredWallpaper() {
+                        return blurredBackdrop;
+                    }
+                }, rowKind);
+        if (rowKind >= 0 && rowKind < recRows.length) recRows[rowKind] = holder;
+        if (recommendationData != null) RecommendationsView.bindRow(holder, recommendationData, rowKind);
+        return holder;
     }
 
-    @Override public void bindRecommendationsView() {
-        if (recommendationsView != null && recommendationData != null) {
-            recommendationsView.bind(recommendationData);
+    @Override public void bindRecommendationRow(RecyclerView.ViewHolder holder, int rowKind) {
+        if (holder instanceof RecommendationsView.RowHolder && recommendationData != null) {
+            RecommendationsView.bindRow((RecommendationsView.RowHolder) holder, recommendationData, rowKind);
         }
     }
 
     private void focusRecommendations() {
         if (adapter == null || !adapter.hasRecommendations()) return;
         cancelPendingFocusScroll();
-        int recPos = adapter.getItemCount() - 1;
+        int topRecPos = adapter.recommendationStartPos();
         hideGlass();
         hideHero();
-        if (recommendationsView != null && recommendationsView.root.getParent() == grid) {
-            recommendationsView.focusFirstPoster();
-            int top = recommendationsView.root.getTop();
-            if (top > 0) grid.smoothScrollBy(0, top);
-            return;
+        RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(topRecPos);
+        if (vh instanceof RecommendationsView.RowHolder) {
+            RecommendationsView.RowHolder rh = (RecommendationsView.RowHolder) vh;
+            if (rh.focusFirstPoster()) return;
         }
-        GridLayoutManager lm = (GridLayoutManager) grid.getLayoutManager();
-        if (lm != null) lm.scrollToPositionWithOffset(recPos, 0);
+        grid.scrollToPosition(topRecPos);
         grid.post(() -> {
-            if (recommendationsView != null) recommendationsView.focusFirstPoster();
+            RecyclerView.ViewHolder loaded = grid.findViewHolderForAdapterPosition(topRecPos);
+            if (loaded instanceof RecommendationsView.RowHolder) {
+                ((RecommendationsView.RowHolder) loaded).focusFirstPoster();
+            }
         });
     }
 

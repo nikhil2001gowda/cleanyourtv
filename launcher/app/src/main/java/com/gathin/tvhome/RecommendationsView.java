@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -25,106 +26,102 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Full-width frosted recommendations shelf shown directly below the non-dock cards.
- * Displays regional Top 10 Movies, Top 10 Series, and Upcoming This Month titles.
+ * Builds individual full-span recommendation carousel rows (Top 10 Movies, Top 10 Series,
+ * Upcoming This Month) for the main RecyclerView so D-pad Up/Down scrolls cleanly row-by-row
+ * without jumping or cutting off titles.
  */
 final class RecommendationsView {
 
     interface Listener {
-        void onPosterFocused();
+        void onPosterFocused(View rowRoot);
         void onNavigateUpFromTopRow();
         Bitmap getBlurredWallpaper();
     }
 
-    private final Activity activity;
-    private final RecommendationFetcher fetcher;
-    private final Listener listener;
-    private final float d;
+    static final int ROW_MOVIES = 0;
+    static final int ROW_SERIES = 1;
+    static final int ROW_UPCOMING = 2;
 
-    final LinearLayout root;
-    private final TextView regionBadge;
-    private final PosterAdapter moviesAdapter;
-    private final PosterAdapter seriesAdapter;
-    private final PosterAdapter upcomingAdapter;
-    private final RecyclerView moviesRv;
-    private final RecyclerView seriesRv;
-    private final RecyclerView upcomingRv;
-    private String regionCode = "IN";
+    static final class RowHolder extends RecyclerView.ViewHolder {
+        final LinearLayout root;
+        final TextView titleTv;
+        final TextView regionBadge;
+        final RecyclerView rv;
+        final PosterAdapter adapter;
 
-    RecommendationsView(Activity activity, RecommendationFetcher fetcher, Listener listener) {
-        this.activity = activity;
-        this.fetcher = fetcher;
-        this.listener = listener;
-        this.d = activity.getResources().getDisplayMetrics().density;
+        RowHolder(LinearLayout root, TextView titleTv, TextView regionBadge,
+                  RecyclerView rv, PosterAdapter adapter) {
+            super(root);
+            this.root = root;
+            this.titleTv = titleTv;
+            this.regionBadge = regionBadge;
+            this.rv = rv;
+            this.adapter = adapter;
+        }
 
-        root = new LinearLayout(activity);
+        boolean focusFirstPoster() {
+            if (rv.getChildCount() > 0) {
+                View first = rv.getChildAt(0);
+                if (first != null && first.requestFocus()) return true;
+            }
+            return rv.requestFocus();
+        }
+    }
+
+    static RowHolder createRow(Activity activity, RecommendationFetcher fetcher,
+                               Listener listener, int rowKind) {
+        float d = activity.getResources().getDisplayMetrics().density;
+
+        LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClipChildren(false);
         root.setClipToPadding(false);
-        LinearLayout.LayoutParams rootLp = new LinearLayout.LayoutParams(
+        RecyclerView.LayoutParams rootLp = new RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rootLp.topMargin = Math.round(18 * d);
-        rootLp.bottomMargin = Math.round(24 * d);
+        rootLp.topMargin = Math.round((rowKind == ROW_MOVIES ? 18 : 10) * d);
+        rootLp.bottomMargin = Math.round((rowKind == ROW_UPCOMING ? 28 : 4) * d);
         root.setLayoutParams(rootLp);
 
         GradientDrawable panelBg = new GradientDrawable();
         panelBg.setColor(0x940B0F18);
-        panelBg.setCornerRadius(22 * d);
+        panelBg.setCornerRadius(18 * d);
         panelBg.setStroke(Math.max(1, Math.round(d)), 0x2EFFFFFF);
         root.setBackground(panelBg);
-        int hp = Math.round(20 * d);
-        int vp = Math.round(18 * d);
-        root.setPadding(hp, vp, hp, vp);
+        root.setPadding(Math.round(18 * d), Math.round(12 * d), Math.round(18 * d), Math.round(12 * d));
 
-        // Header bar
+        // Row header
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hLp.bottomMargin = Math.round(12 * d);
+        hLp.bottomMargin = Math.round(8 * d);
 
-        TextView title = new TextView(activity);
-        title.setText("Discover & Trending");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(17);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(rowKind == ROW_MOVIES ? "Top 10 Movies"
+                : rowKind == ROW_SERIES ? "Top 10 Series" : "Upcoming This Month");
+        titleTv.setTextColor(Color.WHITE);
+        titleTv.setTextSize(15);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        header.addView(titleTv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        regionBadge = new TextView(activity);
+        TextView regionBadge = new TextView(activity);
         regionBadge.setTextColor(0xE6FFFFFF);
-        regionBadge.setTextSize(11.5f);
+        regionBadge.setTextSize(11f);
         regionBadge.setTypeface(Typeface.DEFAULT_BOLD);
         GradientDrawable badgeBg = new GradientDrawable();
         badgeBg.setCornerRadius(100 * d);
         badgeBg.setColor(0x26FFFFFF);
         badgeBg.setStroke(Math.max(1, Math.round(d)), 0x33FFFFFF);
         regionBadge.setBackground(badgeBg);
-        regionBadge.setPadding(Math.round(12 * d), Math.round(4 * d), Math.round(12 * d), Math.round(4 * d));
+        regionBadge.setPadding(Math.round(10 * d), Math.round(3 * d), Math.round(10 * d), Math.round(3 * d));
+        regionBadge.setVisibility(rowKind == ROW_MOVIES ? View.VISIBLE : View.GONE);
         header.addView(regionBadge);
         root.addView(header, hLp);
 
-        moviesAdapter = new PosterAdapter(true);
-        seriesAdapter = new PosterAdapter(true);
-        upcomingAdapter = new PosterAdapter(false);
-
-        moviesRv = addRow("Top 10 Movies", moviesAdapter, true);
-        seriesRv = addRow("Top 10 Series", seriesAdapter, false);
-        upcomingRv = addRow("Upcoming This Month", upcomingAdapter, false);
-    }
-
-    private RecyclerView addRow(String sectionTitle, PosterAdapter adapter, boolean isTopRow) {
-        TextView label = new TextView(activity);
-        label.setText(sectionTitle);
-        label.setTextColor(0xDDFFFFFF);
-        label.setTextSize(13.5f);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lblLp.topMargin = isTopRow ? 0 : Math.round(12 * d);
-        lblLp.bottomMargin = Math.round(8 * d);
-        root.addView(label, lblLp);
+        PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, rowKind != ROW_UPCOMING);
+        if (rowKind == ROW_MOVIES) adapter.setOnUpFromRow(listener::onNavigateUpFromTopRow);
 
         RecyclerView rv = new RecyclerView(activity);
         rv.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
@@ -134,39 +131,48 @@ final class RecommendationsView {
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         rv.setPadding(Math.round(4 * d), Math.round(6 * d), Math.round(4 * d), Math.round(6 * d));
-        adapter.setOnUpFromRow(isTopRow ? () -> listener.onNavigateUpFromTopRow() : null);
+        root.addView(rv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout.LayoutParams rvLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rv.setLayoutParams(rvLp);
-        root.addView(rv);
-        return rv;
+        return new RowHolder(root, titleTv, regionBadge, rv, adapter);
     }
 
-    void bind(RecommendationFetcher.HomeData data) {
+    static void bindRow(RowHolder holder, RecommendationFetcher.HomeData data, int rowKind) {
         if (data == null) return;
-        this.regionCode = data.regionCode;
-        regionBadge.setText(data.regionName);
-        moviesAdapter.submit(data.topMovies);
-        seriesAdapter.submit(data.topSeries);
-        upcomingAdapter.submit(data.upcoming);
-    }
-
-    boolean focusFirstPoster() {
-        if (moviesRv.getChildCount() > 0) {
-            View first = moviesRv.getChildAt(0);
-            if (first != null) return first.requestFocus();
+        holder.adapter.setRegionCode(data.regionCode);
+        if (rowKind == ROW_MOVIES) {
+            holder.regionBadge.setText(data.regionName);
+            holder.adapter.submit(data.topMovies);
+        } else if (rowKind == ROW_SERIES) {
+            holder.adapter.submit(data.topSeries);
+        } else {
+            holder.adapter.submit(data.upcoming);
         }
-        return false;
     }
 
-    private final class PosterAdapter extends RecyclerView.Adapter<PosterAdapter.Holder> {
+    static final class PosterAdapter extends RecyclerView.Adapter<PosterAdapter.Holder> {
+        private final Activity activity;
+        private final RecommendationFetcher fetcher;
+        private final Listener listener;
+        private final View rowRoot;
         private final boolean showRank;
+        private final float d;
+        private String regionCode = "IN";
         private List<RecommendationFetcher.MediaItem> items = new ArrayList<>();
         private Runnable onUpFromRow;
 
-        PosterAdapter(boolean showRank) {
+        PosterAdapter(Activity activity, RecommendationFetcher fetcher, Listener listener,
+                      View rowRoot, boolean showRank) {
+            this.activity = activity;
+            this.fetcher = fetcher;
+            this.listener = listener;
+            this.rowRoot = rowRoot;
             this.showRank = showRank;
+            this.d = activity.getResources().getDisplayMetrics().density;
+        }
+
+        void setRegionCode(String code) {
+            if (code != null && !code.isEmpty()) this.regionCode = code;
         }
 
         void setOnUpFromRow(Runnable r) {
@@ -181,13 +187,14 @@ final class RecommendationsView {
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            int w = Math.round(112 * d);
-            int h = Math.round(168 * d);
+            int w = Math.round(108 * d);
+            int h = Math.round(162 * d);
 
             LinearLayout container = new LinearLayout(activity);
             container.setOrientation(LinearLayout.VERTICAL);
             container.setFocusable(true);
             container.setFocusableInTouchMode(true);
+            container.setClickable(true);
             container.setClipChildren(false);
             container.setClipToPadding(false);
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -215,7 +222,6 @@ final class RecommendationsView {
             posterBox.addView(img, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            // Top-left badge (Rank #1..#10 or Release Date)
             TextView topLeftBadge = new TextView(activity);
             topLeftBadge.setTextColor(Color.WHITE);
             topLeftBadge.setTextSize(10.5f);
@@ -230,7 +236,6 @@ final class RecommendationsView {
             tlLp.setMargins(Math.round(6 * d), Math.round(6 * d), 0, 0);
             posterBox.addView(topLeftBadge, tlLp);
 
-            // Top-right badge (Rating)
             TextView topRightBadge = new TextView(activity);
             topRightBadge.setTextColor(0xFFFFE082);
             topRightBadge.setTextSize(10f);
@@ -245,7 +250,6 @@ final class RecommendationsView {
             trLp.setMargins(0, Math.round(6 * d), Math.round(6 * d), 0);
             posterBox.addView(topRightBadge, trLp);
 
-            // Focus ring overlay
             View focusRing = new View(activity);
             GradientDrawable ringBg = new GradientDrawable();
             ringBg.setCornerRadius(rad);
@@ -285,11 +289,10 @@ final class RecommendationsView {
 
             if (showRank && item.rank > 0) {
                 h.topLeftBadge.setText("#" + item.rank);
-                h.topLeftBadge.setVisibility(View.VISIBLE);
             } else {
                 h.topLeftBadge.setText(RecommendationFetcher.formatShortDate(item.releaseDate));
-                h.topLeftBadge.setVisibility(View.VISIBLE);
             }
+            h.topLeftBadge.setVisibility(View.VISIBLE);
 
             if (item.rating > 0) {
                 h.topRightBadge.setText(String.format(java.util.Locale.US, "★ %.1f", item.rating));
@@ -299,7 +302,7 @@ final class RecommendationsView {
             }
 
             h.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-                if (hasFocus) listener.onPosterFocused();
+                if (hasFocus) listener.onPosterFocused(rowRoot);
                 h.focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 h.titleTv.setTextColor(hasFocus ? Color.WHITE : 0xB3FFFFFF);
                 v.animate()
