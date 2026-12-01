@@ -150,9 +150,9 @@ final class RecommendationsView {
 
         boolean isThreeRow = (rowKind == ROW_NEW_RELEASES || rowKind == ROW_UPCOMING);
         boolean showRank = (rowKind == ROW_MOVIES || rowKind == ROW_SERIES);
-        // Strictly 6.5 posters visible across on 1080p TV (788dp inner / 120dp slot = 6.56)
+        // Uniform 2:3 poster ratio (104x156dp) and 6.5 posters per row across every card
         int posterW = Math.round(104 * d);
-        int posterH = Math.round((isThreeRow ? 118 : 156) * d);
+        int posterH = Math.round(156 * d);
         int gapPx = Math.round(16 * d);
 
         PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, showRank, posterW, posterH, gapPx);
@@ -166,6 +166,7 @@ final class RecommendationsView {
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         rv.setPadding(Math.round(6 * d), Math.round(4 * d), Math.round(6 * d), Math.round(4 * d));
+        adapter.setFocusTarget(rv);
         root.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -183,9 +184,10 @@ final class RecommendationsView {
             rvSecondary.setOverScrollMode(View.OVER_SCROLL_NEVER);
             rvSecondary.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             rvSecondary.setPadding(Math.round(6 * d), Math.round(4 * d), Math.round(6 * d), Math.round(4 * d));
+            adapterSecondary.setFocusTarget(rvSecondary);
             LinearLayout.LayoutParams rv2Lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rv2Lp.topMargin = Math.round(4 * d);
+            rv2Lp.topMargin = Math.round(6 * d);
             root.addView(rvSecondary, rv2Lp);
 
             adapterTertiary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH, gapPx);
@@ -197,9 +199,10 @@ final class RecommendationsView {
             rvTertiary.setOverScrollMode(View.OVER_SCROLL_NEVER);
             rvTertiary.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             rvTertiary.setPadding(Math.round(6 * d), Math.round(4 * d), Math.round(6 * d), Math.round(4 * d));
+            adapterTertiary.setFocusTarget(rvTertiary);
             LinearLayout.LayoutParams rv3Lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rv3Lp.topMargin = Math.round(4 * d);
+            rv3Lp.topMargin = Math.round(6 * d);
             root.addView(rvTertiary, rv3Lp);
         }
 
@@ -248,6 +251,7 @@ final class RecommendationsView {
         private final int posterH;
         private final int gapPx;
         private final float d;
+        private View focusTarget;
         private String regionCode = "IN";
         private List<RecommendationFetcher.MediaItem> items = new ArrayList<>();
         private Runnable onUpFromRow;
@@ -258,11 +262,16 @@ final class RecommendationsView {
             this.fetcher = fetcher;
             this.listener = listener;
             this.rowRoot = rowRoot;
+            this.focusTarget = rowRoot;
             this.showRank = showRank;
             this.posterW = posterW;
             this.posterH = posterH;
             this.gapPx = gapPx;
             this.d = activity.getResources().getDisplayMetrics().density;
+        }
+
+        void setFocusTarget(View target) {
+            if (target != null) this.focusTarget = target;
         }
 
         void setRegionCode(String code) {
@@ -385,7 +394,7 @@ final class RecommendationsView {
             }
 
             h.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-                if (hasFocus) listener.onPosterFocused(rowRoot);
+                if (hasFocus) listener.onPosterFocused(focusTarget);
                 h.focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 v.animate()
                         .scaleX(hasFocus ? 1.07f : 1f)
