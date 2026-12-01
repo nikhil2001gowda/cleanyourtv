@@ -42,6 +42,7 @@ public final class RecommendationFetcher {
     private static final String TMDB_BASE = "https://api.themoviedb.org/3";
     private static final String IMG_POSTER = "https://image.tmdb.org/t/p/w342";
     private static final String IMG_BACKDROP = "https://image.tmdb.org/t/p/w1280";
+    private static final String IMG_LOGO_TITLE = "https://image.tmdb.org/t/p/w500";
     private static final String IMG_LOGO = "https://image.tmdb.org/t/p/w92";
     private static final String DEFAULT_TMDB_KEY = "db55323b8d3e4154498498a75642b381";
 
@@ -101,6 +102,7 @@ public final class RecommendationFetcher {
         public final String overview;
         public final String posterUrl;
         public final String backdropUrl;
+        public final String logoUrl;
         public final double rating;
         public final String genres;
         public final String metaLine;       // e.g. "2h 18m • UA" or "3 Seasons • TV-MA"
@@ -114,7 +116,7 @@ public final class RecommendationFetcher {
         public final List<WatchProvider> buy = new ArrayList<>();
 
         MediaDetails(int id, boolean isTv, String title, String tagline, String overview,
-                     String posterUrl, String backdropUrl, double rating, String genres,
+                     String posterUrl, String backdropUrl, String logoUrl, double rating, String genres,
                      String metaLine, String castLine, boolean isUpcoming, String releaseLabel,
                      String regionName) {
             this.id = id;
@@ -124,6 +126,7 @@ public final class RecommendationFetcher {
             this.overview = overview;
             this.posterUrl = posterUrl;
             this.backdropUrl = backdropUrl;
+            this.logoUrl = logoUrl;
             this.rating = rating;
             this.genres = genres;
             this.metaLine = metaLine;
@@ -300,9 +303,10 @@ public final class RecommendationFetcher {
         netPool.execute(() -> {
             try {
                 String tmdbType = item.isTv ? "tv" : "movie";
-                String append = item.isTv ? "watch/providers,content_ratings,credits" : "watch/providers,release_dates,credits";
+                String append = item.isTv ? "watch/providers,content_ratings,credits,images" : "watch/providers,release_dates,credits,images";
                 String json = tmdbGet(TMDB_BASE + "/" + tmdbType + "/" + item.id
-                        + "?append_to_response=" + append + "&region=" + region);
+                        + "?append_to_response=" + append
+                        + "&include_image_language=en,hi,ta,te,ml,kn,null&region=" + region);
                 if (json == null) {
                     main.post(callback::onError);
                     return;
@@ -685,9 +689,10 @@ public final class RecommendationFetcher {
 
         String posterUrl = !poster.isEmpty() && !"null".equals(poster) ? IMG_POSTER + poster : null;
         String backdropUrl = !backdrop.isEmpty() && !"null".equals(backdrop) ? IMG_BACKDROP + backdrop : null;
+        String logoUrl = extractBestLogo(obj.optJSONObject("images"));
 
         MediaDetails details = new MediaDetails(id, isTv, title, tagline, overview, posterUrl,
-                backdropUrl, rating, genresSb.toString(), metaSb.toString(), castSb.toString(),
+                backdropUrl, logoUrl, rating, genresSb.toString(), metaSb.toString(), castSb.toString(),
                 isUpcoming, releaseLabel, regionName);
 
         // Regional Watch Providers
@@ -707,6 +712,34 @@ public final class RecommendationFetcher {
             }
         }
         return details;
+    }
+
+    private static String extractBestLogo(JSONObject images) {
+        if (images == null) return null;
+        JSONArray logos = images.optJSONArray("logos");
+        if (logos == null || logos.length() == 0) return null;
+        String bestEn = null;
+        double bestEnScore = -1;
+        String bestAny = null;
+        double bestAnyScore = -1;
+        for (int i = 0; i < logos.length(); i++) {
+            JSONObject l = logos.optJSONObject(i);
+            if (l == null) continue;
+            String path = l.optString("file_path", "");
+            if (path.isEmpty() || "null".equals(path) || path.endsWith(".svg")) continue;
+            String lang = l.optString("iso_639_1", "");
+            double score = l.optDouble("vote_average", 0) * 100 + l.optInt("width", 0) / 100.0;
+            if ("en".equalsIgnoreCase(lang) && score > bestEnScore) {
+                bestEnScore = score;
+                bestEn = path;
+            }
+            if (score > bestAnyScore) {
+                bestAnyScore = score;
+                bestAny = path;
+            }
+        }
+        String chosen = bestEn != null ? bestEn : bestAny;
+        return chosen != null ? IMG_LOGO_TITLE + chosen : null;
     }
 
     private static void parseProviders(JSONArray arr, List<WatchProvider> out) {

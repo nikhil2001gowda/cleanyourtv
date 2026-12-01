@@ -154,11 +154,29 @@ final class MovieDetailsDialog {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         infoLp.setMarginEnd(Math.round(64 * d));
 
+        ImageView logoView = new ImageView(activity);
+        logoView.setScaleType(ImageView.ScaleType.FIT_START);
+        logoView.setAdjustViewBounds(true);
+        logoView.setMaxWidth(Math.round(360 * d));
+        logoView.setMaxHeight(Math.round(64 * d));
+        logoView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        logoLp.bottomMargin = Math.round(4 * d);
+        infoCol.addView(logoView, logoLp);
+
         TextView titleTv = new TextView(activity);
         titleTv.setText(item.title);
         titleTv.setTextColor(Color.WHITE);
-        titleTv.setTextSize(21);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextSize(25);
+        try {
+            Typeface tf = androidx.core.content.res.ResourcesCompat.getFont(activity, R.font.outfit);
+            titleTv.setTypeface(tf != null ? Typeface.create(tf, Typeface.BOLD) : Typeface.create("serif", Typeface.BOLD));
+        } catch (Throwable ignored) {
+            titleTv.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        }
+        titleTv.setLetterSpacing(0.03f);
+        titleTv.setShadowLayer(8f * d, 0f, 2f * d, 0xCC000000);
         titleTv.setMaxLines(2);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         infoCol.addView(titleTv);
@@ -352,6 +370,15 @@ final class MovieDetailsDialog {
                 if (details.backdropUrl != null && backdropView.getDrawable() == null) {
                     fetcher.loadBitmap(details.backdropUrl, bmp -> {
                         if (bmp != null) backdropView.setImageBitmap(bmp);
+                    });
+                }
+                if (details.logoUrl != null) {
+                    fetcher.loadBitmap(details.logoUrl, bmp -> {
+                        if (bmp != null && dialog.isShowing()) {
+                            logoView.setImageBitmap(bmp);
+                            logoView.setVisibility(View.VISIBLE);
+                            titleTv.setVisibility(View.GONE);
+                        }
                     });
                 }
 
