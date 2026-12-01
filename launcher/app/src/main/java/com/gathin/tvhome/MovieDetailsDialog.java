@@ -58,7 +58,9 @@ final class MovieDetailsDialog {
         scrim.setOnClickListener(v -> dialog.dismiss());
 
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
-        int cardW = Math.min(Math.round(screenW * 0.84f), Math.round(880 * d));
+        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
+        int cardW = Math.min(Math.round(screenW * 0.84f), Math.round(860 * d));
+        int cardH = Math.min(screenH - Math.round(72 * d), Math.round(450 * d));
 
         FrameLayout card = new FrameLayout(activity);
         card.setClickable(true);
@@ -81,7 +83,7 @@ final class MovieDetailsDialog {
         // Full-bleed Backdrop covering the ENTIRE popup card
         ImageView backdropView = new ImageView(activity);
         backdropView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        backdropView.setAlpha(0.72f);
+        backdropView.setAlpha(0.85f);
         card.addView(backdropView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -89,15 +91,15 @@ final class MovieDetailsDialog {
         View horizScrim = new View(activity);
         horizScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xEA0A0E17, 0xA80A0E17, 0x480A0E17}));
+                new int[]{0xE60A0E17, 0x8C0A0E17, 0x1A0A0E17}));
         card.addView(horizScrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Vertical cinematic scrim (darker at bottom for Where to Watch section)
+        // Vertical cinematic scrim (clear at top so backdrop shines, rich dark at bottom for details + providers)
         View vertScrim = new View(activity);
         vertScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x330A0E17, 0x990A0E17, 0xEE0A0E17}));
+                new int[]{0x140A0E17, 0x7A0A0E17, 0xF00A0E17}));
         card.addView(vertScrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -111,79 +113,55 @@ final class MovieDetailsDialog {
         card.addView(borderOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Content ScrollView
+        // Content ScrollView anchored at bottom-left so top-right backdrop art breathes
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(24 * d);
-        body.setPadding(pad, pad, pad, pad);
+        int pad = Math.round(22 * d);
+        body.setPadding(pad, Math.round(16 * d), pad, pad);
 
         // Top row: Poster + Info
         LinearLayout topRow = new LinearLayout(activity);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.TOP);
+        topRow.setGravity(Gravity.BOTTOM);
 
         // Poster
-        int posterW = Math.round(136 * d);
-        int posterH = Math.round(204 * d);
+        int posterW = Math.round(112 * d);
+        int posterH = Math.round(168 * d);
         ImageView posterView = new ImageView(activity);
         posterView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         posterView.setClipToOutline(true);
         posterView.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 14 * d);
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 12 * d);
             }
         });
         GradientDrawable posterBg = new GradientDrawable();
         posterBg.setColor(0xFF1A2030);
-        posterBg.setCornerRadius(14 * d);
+        posterBg.setCornerRadius(12 * d);
         posterView.setBackground(posterBg);
         LinearLayout.LayoutParams posterLp = new LinearLayout.LayoutParams(posterW, posterH);
-        posterLp.setMarginEnd(Math.round(22 * d));
+        posterLp.setMarginEnd(Math.round(18 * d));
         topRow.addView(posterView, posterLp);
 
-        // Info Column
+        // Info Column (left-aligned, compact width so right backdrop art shines)
         LinearLayout infoCol = new LinearLayout(activity);
         infoCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-
-        // Header + Close Pill
-        LinearLayout titleRow = new LinearLayout(activity);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        infoLp.setMarginEnd(Math.round(64 * d));
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(item.title);
         titleTv.setTextColor(Color.WHITE);
-        titleTv.setTextSize(22);
+        titleTv.setTextSize(21);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setMaxLines(2);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        titleRow.addView(titleTv, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView closeBtn = makePill(activity, "Close", 0x33FFFFFF, Color.WHITE, d);
-        closeBtn.setFocusable(true);
-        closeBtn.setFocusableInTouchMode(true);
-        closeBtn.setOnFocusChangeListener((v, hasFocus) -> {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(100 * d);
-            bg.setColor(hasFocus ? Color.WHITE : 0x2EFFFFFF);
-            bg.setStroke(Math.round(1.5f * d), hasFocus ? Color.WHITE : 0x44FFFFFF);
-            closeBtn.setBackground(bg);
-            closeBtn.setTextColor(hasFocus ? 0xFF0C101B : Color.WHITE);
-            v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f).setDuration(140).start();
-        });
-        closeBtn.setOnClickListener(v -> dialog.dismiss());
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        closeLp.setMarginStart(Math.round(12 * d));
-        titleRow.addView(closeBtn, closeLp);
-        infoCol.addView(titleRow);
+        infoCol.addView(titleTv);
 
         TextView taglineTv = new TextView(activity);
         taglineTv.setTextColor(0xB3FFFFFF);
@@ -286,10 +264,33 @@ final class MovieDetailsDialog {
 
         body.addView(providersContainer);
         scroll.addView(body);
-        card.addView(scroll);
+        FrameLayout.LayoutParams scrollLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        card.addView(scroll, scrollLp);
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // Floating Close pill at top-right over backdrop
+        TextView closeBtn = makePill(activity, "Close", 0x440A0E17, Color.WHITE, d);
+        closeBtn.setFocusable(true);
+        closeBtn.setFocusableInTouchMode(true);
+        closeBtn.setOnFocusChangeListener((v, hasFocus) -> {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(100 * d);
+            bg.setColor(hasFocus ? Color.WHITE : 0x550A0E17);
+            bg.setStroke(Math.round(1.5f * d), hasFocus ? Color.WHITE : 0x66FFFFFF);
+            closeBtn.setBackground(bg);
+            closeBtn.setTextColor(hasFocus ? 0xFF0A0E17 : Color.WHITE);
+            v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f).setDuration(140).start();
+        });
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        closeLp.setMargins(0, Math.round(18 * d), Math.round(20 * d), 0);
+        card.addView(closeBtn, closeLp);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(cardW, cardH);
         cardLp.gravity = Gravity.CENTER;
+        cardLp.topMargin = Math.round(28 * d);
+        cardLp.bottomMargin = Math.round(28 * d);
         scrim.addView(card, cardLp);
 
         dialog.setContentView(scrim);
