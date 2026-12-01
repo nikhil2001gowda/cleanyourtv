@@ -343,56 +343,60 @@ public final class RecommendationFetcher {
 
     /**
      * Fetches regional titles released in the last 3 months in the TV's region,
-     * sorted strictly latest -> oldest (left to right) across 3 rows:
-     * Row 1: Regional Movies (origin_country or regional languages)
-     * Row 2: Regional Series (origin_country or regional languages)
+     * prioritizing popular/famous hits and sorting strictly latest -> oldest (left to right):
+     * Row 1: Regional & Popular Movies (origin_country, regional languages, now_playing)
+     * Row 2: Regional Series (origin_country, regional languages)
      * Row 3: Popular Regional & English OTT/Theatrical Releases in this region
      */
     private List<List<MediaItem>> fetchNewReleases3Rows(String region, String langs, String fromDate, String today) {
         String langParam = langs.isEmpty() ? "" : "&with_original_language=" + langs;
         String langPlusEn = langs.isEmpty() ? "en" : langs + "|en";
 
+        // Row 1: Fetch popular regional + now_playing + latest so famous titles (e.g. Ramayana) are never crowded out by 0-vote indies
         List<MediaItem> mvList = new ArrayList<>();
         Set<Integer> seenMv = new HashSet<>();
         addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
                 + "&with_origin_country=" + region
                 + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
-                + "&sort_by=primary_release_date.desc&include_adult=false&page=1"), false, false, today), fromDate, today);
-        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
-                + "&with_origin_country=" + region
-                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
-                + "&sort_by=primary_release_date.desc&include_adult=false&page=2"), false, false, today), fromDate, today);
+                + "&sort_by=popularity.desc&include_adult=false&page=1"), false, false, today), fromDate, today);
         if (!langParam.isEmpty()) {
             addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
                     + langParam + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
-                    + "&sort_by=primary_release_date.desc&include_adult=false&page=1"), false, false, today), fromDate, today);
+                    + "&sort_by=popularity.desc&include_adult=false&page=1"), false, false, today), fromDate, today);
         }
+        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/movie/now_playing?region=" + region + "&page=1"), false, false, today), fromDate, today);
+        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                + "&with_origin_country=" + region
+                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
+                + "&sort_by=primary_release_date.desc&vote_count.gte=1&include_adult=false&page=1"), false, false, today), fromDate, today);
         mvList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
 
+        // Row 2: Popular regional series + latest regional series
         List<MediaItem> tvList = new ArrayList<>();
         Set<Integer> seenTv = new HashSet<>();
         addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
                 + "&with_origin_country=" + region
                 + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
-                + "&sort_by=first_air_date.desc&include_adult=false&page=1"), true, false, today), fromDate, today);
-        addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
-                + "&with_origin_country=" + region
-                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
-                + "&sort_by=first_air_date.desc&include_adult=false&page=2"), true, false, today), fromDate, today);
+                + "&sort_by=popularity.desc&include_adult=false&page=1"), true, false, today), fromDate, today);
         if (!langParam.isEmpty()) {
             addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
                     + langParam + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
-                    + "&sort_by=first_air_date.desc&include_adult=false&page=1"), true, false, today), fromDate, today);
+                    + "&sort_by=popularity.desc&include_adult=false&page=1"), true, false, today), fromDate, today);
         }
+        addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                + "&with_origin_country=" + region
+                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
+                + "&sort_by=first_air_date.desc&include_adult=false&page=1"), true, false, today), fromDate, today);
         tvList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
 
+        // Row 3: Popular Regional & English OTT / Theatrical Releases in this region
         List<MediaItem> regOttList = new ArrayList<>();
         Set<String> seenOtt = new HashSet<>();
         for (MediaItem m : parseList(tmdbGet(TMDB_BASE + "/discover/movie?watch_region=" + region
                 + "&with_watch_monetization_types=flatrate|free|ads|rent|buy"
                 + "&with_original_language=" + langPlusEn
                 + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
-                + "&sort_by=primary_release_date.desc&vote_count.gte=5&include_adult=false&page=1"), false, false, today)) {
+                + "&sort_by=popularity.desc&vote_count.gte=5&include_adult=false&page=1"), false, false, today)) {
             if (inDateRange(m.releaseDate, fromDate, today) && !seenMv.contains(m.id) && seenOtt.add("m_" + m.id)) {
                 regOttList.add(m);
             }
@@ -401,17 +405,17 @@ public final class RecommendationFetcher {
                 + "&with_watch_monetization_types=flatrate|free|ads"
                 + "&with_original_language=" + langPlusEn
                 + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
-                + "&sort_by=first_air_date.desc&vote_count.gte=3&include_adult=false&page=1"), true, false, today)) {
+                + "&sort_by=popularity.desc&vote_count.gte=3&include_adult=false&page=1"), true, false, today)) {
             if (inDateRange(t.releaseDate, fromDate, today) && !seenTv.contains(t.id) && seenOtt.add("t_" + t.id)) {
                 regOttList.add(t);
             }
         }
-        if (regOttList.size() < 15) {
-            for (int i = 20; i < mvList.size() && regOttList.size() < 20; i++) {
+        if (regOttList.size() < 20) {
+            for (int i = 30; i < mvList.size() && regOttList.size() < 30; i++) {
                 MediaItem m = mvList.get(i);
                 if (seenOtt.add("m_" + m.id)) regOttList.add(m);
             }
-            for (int i = 20; i < tvList.size() && regOttList.size() < 20; i++) {
+            for (int i = 30; i < tvList.size() && regOttList.size() < 30; i++) {
                 MediaItem t = tvList.get(i);
                 if (seenOtt.add("t_" + t.id)) regOttList.add(t);
             }
@@ -419,9 +423,9 @@ public final class RecommendationFetcher {
         regOttList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
 
         List<List<MediaItem>> rows = new ArrayList<>(3);
-        rows.add(mvList.size() > 20 ? mvList.subList(0, 20) : mvList);
-        rows.add(tvList.size() > 20 ? tvList.subList(0, 20) : tvList);
-        rows.add(regOttList.size() > 20 ? regOttList.subList(0, 20) : regOttList);
+        rows.add(mvList.size() > 35 ? mvList.subList(0, 35) : mvList);
+        rows.add(tvList.size() > 35 ? tvList.subList(0, 35) : tvList);
+        rows.add(regOttList.size() > 35 ? regOttList.subList(0, 35) : regOttList);
         return rows;
     }
 
@@ -708,6 +712,23 @@ public final class RecommendationFetcher {
                     parseProvidersDedup(regObj.optJSONArray("ads"), details.free, freeIds);
                     parseProviders(regObj.optJSONArray("rent"), details.rent);
                     parseProviders(regObj.optJSONArray("buy"), details.buy);
+                }
+            }
+        }
+        // Fallback for TV series: if regional watch/providers has no stream/free entries, show official networks
+        if (isTv && details.stream.isEmpty() && details.free.isEmpty()) {
+            JSONArray networks = obj.optJSONArray("networks");
+            if (networks != null) {
+                Set<Integer> netSeen = new HashSet<>();
+                for (int i = 0; i < networks.length(); i++) {
+                    JSONObject n = networks.optJSONObject(i);
+                    if (n == null) continue;
+                    int nid = n.optInt("id", 0);
+                    String name = n.optString("name", "");
+                    String logo = n.optString("logo_path", "");
+                    if (nid != 0 && !name.isEmpty() && netSeen.add(nid)) {
+                        details.stream.add(new WatchProvider(nid, name, "null".equals(logo) ? "" : logo));
+                    }
                 }
             }
         }
