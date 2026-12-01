@@ -148,12 +148,12 @@ final class RecommendationsView {
         header.addView(regionBadge);
         root.addView(header, hLp);
 
-        boolean isNewReleases = (rowKind == ROW_NEW_RELEASES);
-        boolean isUpcoming = (rowKind == ROW_UPCOMING);
+        boolean isThreeRow = (rowKind == ROW_NEW_RELEASES || rowKind == ROW_UPCOMING);
         boolean showRank = (rowKind == ROW_MOVIES || rowKind == ROW_SERIES);
-        int posterW = Math.round((isNewReleases ? 78 : isUpcoming ? 104 : 108) * d);
-        int posterH = Math.round((isNewReleases ? 117 : isUpcoming ? 118 : 162) * d);
-        int gapPx = Math.round((isUpcoming ? 16 : 14) * d);
+        // Strictly 6.5 posters visible across on 1080p TV (788dp inner / 120dp slot = 6.56)
+        int posterW = Math.round(104 * d);
+        int posterH = Math.round((isThreeRow ? 118 : 156) * d);
+        int gapPx = Math.round(16 * d);
 
         PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, showRank, posterW, posterH, gapPx);
         if (rowKind == ROW_NEW_RELEASES) adapter.setOnUpFromRow(listener::onNavigateUpFromTopRow);
@@ -173,7 +173,7 @@ final class RecommendationsView {
         PosterAdapter adapterSecondary = null;
         RecyclerView rvTertiary = null;
         PosterAdapter adapterTertiary = null;
-        if (isUpcoming || isNewReleases) {
+        if (isThreeRow) {
             adapterSecondary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH, gapPx);
             rvSecondary = new RecyclerView(activity);
             rvSecondary.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
