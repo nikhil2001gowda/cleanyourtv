@@ -143,21 +143,25 @@ public final class RecommendationFetcher {
         public final String regionName;
         public final List<MediaItem> topMovies;
         public final List<MediaItem> topSeries;
-        public final List<MediaItem> upcoming;
+        public final List<MediaItem> upcomingMovies;
+        public final List<MediaItem> upcomingSeries;
         final long fetchedAt;
 
         HomeData(String regionCode, String regionName, List<MediaItem> topMovies,
-                 List<MediaItem> topSeries, List<MediaItem> upcoming) {
+                 List<MediaItem> topSeries, List<MediaItem> upcomingMovies,
+                 List<MediaItem> upcomingSeries) {
             this.regionCode = regionCode;
             this.regionName = regionName;
             this.topMovies = topMovies;
             this.topSeries = topSeries;
-            this.upcoming = upcoming;
+            this.upcomingMovies = upcomingMovies;
+            this.upcomingSeries = upcomingSeries;
             this.fetchedAt = System.currentTimeMillis();
         }
 
         public boolean isEmpty() {
-            return topMovies.isEmpty() && topSeries.isEmpty() && upcoming.isEmpty();
+            return topMovies.isEmpty() && topSeries.isEmpty()
+                    && upcomingMovies.isEmpty() && upcomingSeries.isEmpty();
         }
     }
 
@@ -231,13 +235,15 @@ public final class RecommendationFetcher {
 
                 Future<List<MediaItem>> fMovies = netPool.submit(() -> fetchTopMovies(region, langs, today));
                 Future<List<MediaItem>> fSeries = netPool.submit(() -> fetchTopSeries(region, langs, today));
-                Future<List<MediaItem>> fUpcoming = netPool.submit(() -> fetchUpcoming(region, langs, tomorrow, endDate));
+                Future<List<MediaItem>> fUpMovies = netPool.submit(() -> fetchUpcomingMovies(region, langs, tomorrow, endDate));
+                Future<List<MediaItem>> fUpSeries = netPool.submit(() -> fetchUpcomingSeries(region, langs, tomorrow, endDate));
 
                 List<MediaItem> movies = fMovies.get();
                 List<MediaItem> series = fSeries.get();
-                List<MediaItem> upcoming = fUpcoming.get();
+                List<MediaItem> upMovies = fUpMovies.get();
+                List<MediaItem> upSeries = fUpSeries.get();
 
-                HomeData data = new HomeData(region, regionName, movies, series, upcoming);
+                HomeData data = new HomeData(region, regionName, movies, series, upMovies, upSeries);
                 if (!data.isEmpty()) {
                     cachedHome = data;
                     main.post(() -> callback.onLoaded(data));
@@ -334,39 +340,70 @@ public final class RecommendationFetcher {
         return interleaveAndRank(regional, global, 10);
     }
 
-    private List<MediaItem> fetchUpcoming(String region, String langs, String fromDate, String toDate) {
-        List<MediaItem> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-
-        List<MediaItem> movies = parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
-                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + toDate
-                + "&sort_by=popularity.desc&include_adult=false&page=1"), false, true, fromDate);
-        List<MediaItem> tv = parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
-                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + toDate
-                + "&sort_by=popularity.desc&include_adult=false&page=1"), true, true, fromDate);
-
+    private List<MediaItem> fetchUpcomingMovies(String region, String langs, String fromDate, String toDate) {
+        List<MediaItem> regional = new ArrayList<>();
         if (!langs.isEmpty()) {
-            List<MediaItem> regMovies = parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+            regional = parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
                     + "&with_original_language=" + langs
                     + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + toDate
                     + "&sort_by=popularity.desc&include_adult=false&page=1"), false, true, fromDate);
-            for (MediaItem m : regMovies) {
-                String k = "m_" + m.id;
-                if (seen.add(k)) out.add(m);
+        }
+        List<MediaItem> p1 = parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + toDate
+                + "&sort_by=popularity.desc&include_adult=false&page=1"), false, true, fromDate);
+        List<MediaItem> p2 = parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + toDate
+                + "&sort_by=popularity.desc&include_adult=false&page=2"), false, true, fromDate);
+        List<MediaItem> upEndpoint = parseList(tmdbGet(TMDB_BASE + "/movie/upcoming?region=" + region + "&page=1"),
+                false, true, fromDate);
+
+        List<MediaItem> out = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (MediaItem m : regional) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        for (MediaItem m : p1) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        for (MediaItem m : p2) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        for (MediaItem m : upEndpoint) {
+            if (m.releaseDate != null && m.releaseDate.compareTo(fromDate) >= 0
+                    && m.releaseDate.compareTo(toDate) <= 0 && seen.add(m.id)) {
+                out.add(m);
             }
         }
-        int mi = 0, ti = 0;
-        while (out.size() < 16 && (mi < movies.size() || ti < tv.size())) {
-            if (mi < movies.size()) {
-                MediaItem m = movies.get(mi++);
-                if (seen.add("m_" + m.id)) out.add(m);
-            }
-            if (out.size() < 16 && ti < tv.size()) {
-                MediaItem t = tv.get(ti++);
-                if (seen.add("t_" + t.id)) out.add(t);
-            }
+        return out.size() > 30 ? out.subList(0, 30) : out;
+    }
+
+    private List<MediaItem> fetchUpcomingSeries(String region, String langs, String fromDate, String toDate) {
+        List<MediaItem> regional = new ArrayList<>();
+        if (!langs.isEmpty()) {
+            regional = parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                    + "&with_original_language=" + langs
+                    + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + toDate
+                    + "&sort_by=popularity.desc&include_adult=false&page=1"), true, true, fromDate);
         }
-        return out;
+        List<MediaItem> p1 = parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + toDate
+                + "&sort_by=popularity.desc&include_adult=false&page=1"), true, true, fromDate);
+        List<MediaItem> p2 = parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + toDate
+                + "&sort_by=popularity.desc&include_adult=false&page=2"), true, true, fromDate);
+
+        List<MediaItem> out = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (MediaItem m : regional) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        for (MediaItem m : p1) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        for (MediaItem m : p2) {
+            if (seen.add(m.id)) out.add(m);
+        }
+        return out.size() > 30 ? out.subList(0, 30) : out;
     }
 
     private List<MediaItem> interleaveAndRank(List<MediaItem> regional, List<MediaItem> primary, int limit) {

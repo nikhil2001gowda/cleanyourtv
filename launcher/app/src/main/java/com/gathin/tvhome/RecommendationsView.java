@@ -48,15 +48,20 @@ final class RecommendationsView {
         final TextView regionBadge;
         final RecyclerView rv;
         final PosterAdapter adapter;
+        final RecyclerView rvSecondary;
+        final PosterAdapter adapterSecondary;
 
         RowHolder(LinearLayout root, TextView titleTv, TextView regionBadge,
-                  RecyclerView rv, PosterAdapter adapter) {
+                  RecyclerView rv, PosterAdapter adapter,
+                  RecyclerView rvSecondary, PosterAdapter adapterSecondary) {
             super(root);
             this.root = root;
             this.titleTv = titleTv;
             this.regionBadge = regionBadge;
             this.rv = rv;
             this.adapter = adapter;
+            this.rvSecondary = rvSecondary;
+            this.adapterSecondary = adapterSecondary;
         }
 
         boolean focusFirstPoster() {
@@ -79,7 +84,7 @@ final class RecommendationsView {
         RecyclerView.LayoutParams rootLp = new RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rootLp.topMargin = Math.round((rowKind == ROW_MOVIES ? 18 : 10) * d);
-        rootLp.bottomMargin = Math.round((rowKind == ROW_UPCOMING ? 28 : 4) * d);
+        rootLp.bottomMargin = Math.round((rowKind == ROW_UPCOMING ? 24 : 4) * d);
         root.setLayoutParams(rootLp);
 
         GradientDrawable panelBg = new GradientDrawable();
@@ -116,11 +121,20 @@ final class RecommendationsView {
         badgeBg.setStroke(Math.max(1, Math.round(d)), 0x33FFFFFF);
         regionBadge.setBackground(badgeBg);
         regionBadge.setPadding(Math.round(10 * d), Math.round(3 * d), Math.round(10 * d), Math.round(3 * d));
-        regionBadge.setVisibility(rowKind == ROW_MOVIES ? View.VISIBLE : View.GONE);
+        if (rowKind == ROW_UPCOMING) {
+            regionBadge.setText("Movies & Series");
+            regionBadge.setVisibility(View.VISIBLE);
+        } else {
+            regionBadge.setVisibility(rowKind == ROW_MOVIES ? View.VISIBLE : View.GONE);
+        }
         header.addView(regionBadge);
         root.addView(header, hLp);
 
-        PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, rowKind != ROW_UPCOMING);
+        boolean isUpcoming = (rowKind == ROW_UPCOMING);
+        int posterW = Math.round((isUpcoming ? 92 : 108) * d);
+        int posterH = Math.round((isUpcoming ? 138 : 162) * d);
+
+        PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, !isUpcoming, posterW, posterH);
         if (rowKind == ROW_MOVIES) adapter.setOnUpFromRow(listener::onNavigateUpFromTopRow);
 
         RecyclerView rv = new RecyclerView(activity);
@@ -130,11 +144,29 @@ final class RecommendationsView {
         rv.setClipToPadding(false);
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        rv.setPadding(Math.round(4 * d), Math.round(6 * d), Math.round(4 * d), Math.round(6 * d));
+        rv.setPadding(Math.round(4 * d), Math.round(4 * d), Math.round(4 * d), Math.round(4 * d));
         root.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        return new RowHolder(root, titleTv, regionBadge, rv, adapter);
+        RecyclerView rvSecondary = null;
+        PosterAdapter adapterSecondary = null;
+        if (isUpcoming) {
+            adapterSecondary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH);
+            rvSecondary = new RecyclerView(activity);
+            rvSecondary.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
+            rvSecondary.setAdapter(adapterSecondary);
+            rvSecondary.setClipChildren(false);
+            rvSecondary.setClipToPadding(false);
+            rvSecondary.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            rvSecondary.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            rvSecondary.setPadding(Math.round(4 * d), Math.round(6 * d), Math.round(4 * d), Math.round(4 * d));
+            LinearLayout.LayoutParams rv2Lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rv2Lp.topMargin = Math.round(4 * d);
+            root.addView(rvSecondary, rv2Lp);
+        }
+
+        return new RowHolder(root, titleTv, regionBadge, rv, adapter, rvSecondary, adapterSecondary);
     }
 
     static void bindRow(RowHolder holder, RecommendationFetcher.HomeData data, int rowKind) {
@@ -146,7 +178,11 @@ final class RecommendationsView {
         } else if (rowKind == ROW_SERIES) {
             holder.adapter.submit(data.topSeries);
         } else {
-            holder.adapter.submit(data.upcoming);
+            holder.adapter.submit(data.upcomingMovies);
+            if (holder.adapterSecondary != null) {
+                holder.adapterSecondary.setRegionCode(data.regionCode);
+                holder.adapterSecondary.submit(data.upcomingSeries);
+            }
         }
     }
 
@@ -156,18 +192,22 @@ final class RecommendationsView {
         private final Listener listener;
         private final View rowRoot;
         private final boolean showRank;
+        private final int posterW;
+        private final int posterH;
         private final float d;
         private String regionCode = "IN";
         private List<RecommendationFetcher.MediaItem> items = new ArrayList<>();
         private Runnable onUpFromRow;
 
         PosterAdapter(Activity activity, RecommendationFetcher fetcher, Listener listener,
-                      View rowRoot, boolean showRank) {
+                      View rowRoot, boolean showRank, int posterW, int posterH) {
             this.activity = activity;
             this.fetcher = fetcher;
             this.listener = listener;
             this.rowRoot = rowRoot;
             this.showRank = showRank;
+            this.posterW = posterW;
+            this.posterH = posterH;
             this.d = activity.getResources().getDisplayMetrics().density;
         }
 
@@ -187,8 +227,8 @@ final class RecommendationsView {
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            int w = Math.round(108 * d);
-            int h = Math.round(162 * d);
+            int w = posterW;
+            int h = posterH;
 
             LinearLayout container = new LinearLayout(activity);
             container.setOrientation(LinearLayout.VERTICAL);
