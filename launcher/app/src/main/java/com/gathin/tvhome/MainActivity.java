@@ -166,7 +166,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private WallpaperPlayer wallpaperPlayer;
     private OnlineWallpaperFetcher onlineWallpaperFetcher;
     private RecommendationFetcher recommendationFetcher;
-    private final RecommendationsView.RowHolder[] recRows = new RecommendationsView.RowHolder[3];
+    private final RecommendationsView.RowHolder[] recRows = new RecommendationsView.RowHolder[4];
     private RecommendationFetcher.HomeData recommendationData;
     private ImageView onlineWallpaperView;
     private Bitmap blurredBackdrop;

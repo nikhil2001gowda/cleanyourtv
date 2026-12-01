@@ -415,7 +415,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @NonNull
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        if (viewType >= 2 && viewType <= 4) {
+        if (viewType >= 2 && viewType <= 5) {
             return listener.createRecommendationRow(parent, viewType - 2);
         }
         if (viewType == 1) {
@@ -592,7 +592,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public int getItemCount() {
-        return items.size() + (showLibrary ? 1 : 0) + (showRecommendations ? 3 : 0);
+        return items.size() + (showLibrary ? 1 : 0) + (showRecommendations ? 4 : 0);
     }
 
     int appCount() { return items.size(); }
@@ -603,7 +603,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     boolean isRecommendationsAt(int position) {
         int start = recommendationStartPos();
-        return showRecommendations && position >= start && position < start + 3;
+        return showRecommendations && position >= start && position < start + 4;
     }
 
     int recommendationRowKind(int position) {
@@ -616,8 +616,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (this.showRecommendations == show) return;
         int pos = recommendationStartPos();
         this.showRecommendations = show;
-        if (show) notifyItemRangeInserted(pos, 3);
-        else notifyItemRangeRemoved(pos, 3);
+        if (show) notifyItemRangeInserted(pos, 4);
+        else notifyItemRangeRemoved(pos, 4);
     }
 
     @Override public int getItemViewType(int position) {

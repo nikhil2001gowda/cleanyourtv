@@ -141,17 +141,25 @@ public final class RecommendationFetcher {
     public static final class HomeData {
         public final String regionCode;
         public final String regionName;
+        public final List<MediaItem> newReleasesRow1;
+        public final List<MediaItem> newReleasesRow2;
+        public final List<MediaItem> newReleasesRow3;
         public final List<MediaItem> topMovies;
         public final List<MediaItem> topSeries;
         public final List<MediaItem> upcomingMovies;
         public final List<MediaItem> upcomingSeries;
         final long fetchedAt;
 
-        HomeData(String regionCode, String regionName, List<MediaItem> topMovies,
+        HomeData(String regionCode, String regionName,
+                 List<MediaItem> newReleasesRow1, List<MediaItem> newReleasesRow2,
+                 List<MediaItem> newReleasesRow3, List<MediaItem> topMovies,
                  List<MediaItem> topSeries, List<MediaItem> upcomingMovies,
                  List<MediaItem> upcomingSeries) {
             this.regionCode = regionCode;
             this.regionName = regionName;
+            this.newReleasesRow1 = newReleasesRow1;
+            this.newReleasesRow2 = newReleasesRow2;
+            this.newReleasesRow3 = newReleasesRow3;
             this.topMovies = topMovies;
             this.topSeries = topSeries;
             this.upcomingMovies = upcomingMovies;
@@ -160,7 +168,7 @@ public final class RecommendationFetcher {
         }
 
         public boolean isEmpty() {
-            return topMovies.isEmpty() && topSeries.isEmpty()
+            return newReleasesRow1.isEmpty() && topMovies.isEmpty() && topSeries.isEmpty()
                     && upcomingMovies.isEmpty() && upcomingSeries.isEmpty();
         }
     }
@@ -222,6 +230,11 @@ public final class RecommendationFetcher {
                 SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
                 Calendar cal = Calendar.getInstance();
                 String today = fmt.format(cal.getTime());
+
+                Calendar threeMonthsCal = Calendar.getInstance();
+                threeMonthsCal.add(Calendar.MONTH, -3);
+                String threeMonthsAgo = fmt.format(threeMonthsCal.getTime());
+
                 cal.add(Calendar.DAY_OF_YEAR, 1);
                 String tomorrow = fmt.format(cal.getTime());
 
@@ -233,17 +246,21 @@ public final class RecommendationFetcher {
                 if (endMonth.before(minEnd)) endMonth = minEnd;
                 String endDate = fmt.format(endMonth.getTime());
 
+                Future<List<List<MediaItem>>> fNewRel = netPool.submit(() -> fetchNewReleases3Rows(region, langs, threeMonthsAgo, today));
                 Future<List<MediaItem>> fMovies = netPool.submit(() -> fetchTopMovies(region, langs, today));
                 Future<List<MediaItem>> fSeries = netPool.submit(() -> fetchTopSeries(region, langs, today));
                 Future<List<MediaItem>> fUpMovies = netPool.submit(() -> fetchUpcomingMovies(region, langs, tomorrow, endDate));
                 Future<List<MediaItem>> fUpSeries = netPool.submit(() -> fetchUpcomingSeries(region, langs, tomorrow, endDate));
 
+                List<List<MediaItem>> newRel = fNewRel.get();
                 List<MediaItem> movies = fMovies.get();
                 List<MediaItem> series = fSeries.get();
                 List<MediaItem> upMovies = fUpMovies.get();
                 List<MediaItem> upSeries = fUpSeries.get();
 
-                HomeData data = new HomeData(region, regionName, movies, series, upMovies, upSeries);
+                HomeData data = new HomeData(region, regionName,
+                        newRel.get(0), newRel.get(1), newRel.get(2),
+                        movies, series, upMovies, upSeries);
                 if (!data.isEmpty()) {
                     cachedHome = data;
                     main.post(() -> callback.onLoaded(data));
@@ -303,6 +320,86 @@ public final class RecommendationFetcher {
             if (bmp != null) imageCache.put(url, bmp);
             main.post(() -> cb.onBitmap(bmp));
         });
+    }
+
+    /**
+     * Fetches titles released in the last 3 months in the TV's region,
+     * sorted strictly latest -> oldest (left to right) across 3 rows:
+     * Row 1: Latest Movies, Row 2: Latest Series, Row 3: Regional & More Releases.
+     */
+    private List<List<MediaItem>> fetchNewReleases3Rows(String region, String langs, String fromDate, String today) {
+        List<MediaItem> mvList = new ArrayList<>();
+        Set<Integer> seenMv = new HashSet<>();
+        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
+                + "&sort_by=primary_release_date.desc&vote_count.gte=5&include_adult=false&page=1"), false, false, today), fromDate, today);
+        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
+                + "&sort_by=primary_release_date.desc&vote_count.gte=5&include_adult=false&page=2"), false, false, today), fromDate, today);
+        addFilteredByDate(mvList, seenMv, parseList(tmdbGet(TMDB_BASE + "/movie/now_playing?region=" + region + "&page=1"), false, false, today), fromDate, today);
+        mvList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
+
+        List<MediaItem> tvList = new ArrayList<>();
+        Set<Integer> seenTv = new HashSet<>();
+        addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
+                + "&sort_by=first_air_date.desc&vote_count.gte=3&include_adult=false&page=1"), true, false, today), fromDate, today);
+        addFilteredByDate(tvList, seenTv, parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
+                + "&sort_by=first_air_date.desc&vote_count.gte=3&include_adult=false&page=2"), true, false, today), fromDate, today);
+        tvList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
+
+        List<MediaItem> regList = new ArrayList<>();
+        Set<String> seenReg = new HashSet<>();
+        if (!langs.isEmpty()) {
+            for (MediaItem m : parseList(tmdbGet(TMDB_BASE + "/discover/movie?region=" + region
+                    + "&with_original_language=" + langs
+                    + "&primary_release_date.gte=" + fromDate + "&primary_release_date.lte=" + today
+                    + "&sort_by=primary_release_date.desc&include_adult=false&page=1"), false, false, today)) {
+                if (inDateRange(m.releaseDate, fromDate, today) && !seenMv.contains(m.id) && seenReg.add("m_" + m.id)) {
+                    regList.add(m);
+                }
+            }
+            for (MediaItem t : parseList(tmdbGet(TMDB_BASE + "/discover/tv?watch_region=" + region
+                    + "&with_original_language=" + langs
+                    + "&first_air_date.gte=" + fromDate + "&first_air_date.lte=" + today
+                    + "&sort_by=first_air_date.desc&include_adult=false&page=1"), true, false, today)) {
+                if (inDateRange(t.releaseDate, fromDate, today) && !seenTv.contains(t.id) && seenReg.add("t_" + t.id)) {
+                    regList.add(t);
+                }
+            }
+        }
+        // Fill row 3 with overflow from mvList & tvList if regional extras are sparse
+        if (regList.size() < 15) {
+            for (int i = 20; i < mvList.size() && regList.size() < 25; i++) {
+                MediaItem m = mvList.get(i);
+                if (seenReg.add("m_" + m.id)) regList.add(m);
+            }
+            for (int i = 20; i < tvList.size() && regList.size() < 25; i++) {
+                MediaItem t = tvList.get(i);
+                if (seenReg.add("t_" + t.id)) regList.add(t);
+            }
+        }
+        regList.sort((a, b) -> b.releaseDate.compareTo(a.releaseDate));
+
+        List<List<MediaItem>> rows = new ArrayList<>(3);
+        rows.add(mvList.size() > 20 ? mvList.subList(0, 20) : mvList);
+        rows.add(tvList.size() > 20 ? tvList.subList(0, 20) : tvList);
+        rows.add(regList.size() > 20 ? regList.subList(0, 20) : regList);
+        return rows;
+    }
+
+    private static void addFilteredByDate(List<MediaItem> out, Set<Integer> seen,
+                                          List<MediaItem> src, String fromDate, String toDate) {
+        for (MediaItem m : src) {
+            if (inDateRange(m.releaseDate, fromDate, toDate) && seen.add(m.id)) {
+                out.add(m);
+            }
+        }
+    }
+
+    private static boolean inDateRange(String d, String fromDate, String toDate) {
+        return d != null && d.length() >= 10 && d.compareTo(fromDate) >= 0 && d.compareTo(toDate) <= 0;
     }
 
     private List<MediaItem> fetchTopMovies(String region, String langs, String today) {
