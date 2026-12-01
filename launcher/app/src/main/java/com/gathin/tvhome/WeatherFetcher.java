@@ -13,6 +13,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -80,7 +81,8 @@ public final class WeatherFetcher {
                 } catch (Throwable ignored) {}
 
                 // 2. Fallback to precise HTTPS IP geolocation if coordinates unavailable
-                if (lat == 0 && lon == 0 || city == null) {
+                String countryCode = sp.getString("weather_country_code", null);
+                if (lat == 0 && lon == 0 || city == null || countryCode == null) {
                     try {
                         String geoJson = fetchUrl("https://ipwho.is/");
                         JSONObject obj = new JSONObject(geoJson);
@@ -88,6 +90,8 @@ public final class WeatherFetcher {
                             lat = obj.optDouble("latitude", lat);
                             lon = obj.optDouble("longitude", lon);
                             city = obj.optString("city", city);
+                            String cc = obj.optString("country_code", "");
+                            if (cc.length() == 2) countryCode = cc.toUpperCase(Locale.US);
                         }
                     } catch (Throwable e) {
                         // secondary fallback
@@ -98,6 +102,8 @@ public final class WeatherFetcher {
                                 lat = obj.optDouble("lat", lat);
                                 lon = obj.optDouble("lon", lon);
                                 city = obj.optString("city", city);
+                                String cc = obj.optString("countryCode", "");
+                                if (cc.length() == 2) countryCode = cc.toUpperCase(Locale.US);
                             }
                         } catch (Throwable ignored) {}
                     }
@@ -129,6 +135,7 @@ public final class WeatherFetcher {
                         .putString(KEY_COND, condition)
                         .putString(KEY_ICON, icon)
                         .putString(KEY_LOC, finalCity)
+                        .putString("weather_country_code", countryCode != null ? countryCode : "")
                         .putLong(KEY_TIME, System.currentTimeMillis())
                         .apply();
 

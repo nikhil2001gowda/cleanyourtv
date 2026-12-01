@@ -165,6 +165,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private FrameLayout root;
     private WallpaperPlayer wallpaperPlayer;
     private OnlineWallpaperFetcher onlineWallpaperFetcher;
+    private RecommendationFetcher recommendationFetcher;
+    private RecommendationsView recommendationsView;
+    private RecommendationFetcher.HomeData recommendationData;
     private ImageView onlineWallpaperView;
     private Bitmap blurredBackdrop;
     private DockDecoration dockDecoration;
@@ -627,6 +630,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         if (clockBlock != null) clockBlock.invalidate();
                     }
                 });
+        recommendationFetcher = new RecommendationFetcher(this);
+        recommendationFetcher.fetchHome(data -> {
+            if (isFinishing() || isDestroyed()) return;
+            recommendationData = data;
+            if (recommendationsView != null) recommendationsView.bind(data);
+            if (adapter != null && !singleRow) adapter.setShowRecommendations(true);
+        });
         heroName = findViewById(R.id.heroName);
         hero = findViewById(R.id.hero);
         // The hero is now a group (name, and the cinematic lines): without this every fade of the default
@@ -848,7 +858,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         });
         ((GridLayoutManager) grid.getLayoutManager()).setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override public int getSpanSize(int position) { return !singleRow && adapter != null && adapter.isLibraryAt(position) ? COLUMNS : 1; }
+            @Override public int getSpanSize(int position) {
+                return !singleRow && adapter != null && (adapter.isLibraryAt(position) || adapter.isRecommendationsAt(position)) ? COLUMNS : 1;
+            }
         });
         grid.setHasFixedSize(true);
         grid.setItemAnimator(null);
@@ -1849,6 +1861,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArtCache.clear();
         heroArtKey = null;
         wallpaperPlayer.releaseForMemoryPressure();
+        if (recommendationFetcher != null) recommendationFetcher.trimMemory();
         tileRefresh.invalidate();
     }
 
@@ -3008,6 +3021,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
             if (position >= lastRowStart) {
                 if (adapter.isLibraryAt(count)) focusLibrary();
+                else if (adapter.isRecommendationsAt(count)) focusRecommendations();
                 return true;
             }
             target = Math.min(position + COLUMNS, count - 1);
@@ -3023,6 +3037,55 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         libraryFocusPending = false;
         hideGlass();
         hideHero();
+    }
+
+    @Override public void onLibraryDown() {
+        focusRecommendations();
+    }
+
+    @Override public View createRecommendationsView(ViewGroup parent) {
+        recommendationsView = new RecommendationsView(this, recommendationFetcher, new RecommendationsView.Listener() {
+            @Override public void onPosterFocused() {
+                hideGlass();
+                hideHero();
+            }
+
+            @Override public void onNavigateUpFromTopRow() {
+                if (adapter.isLibraryAt(adapter.appCount())) focusLibrary();
+                else onLibraryUp();
+            }
+
+            @Override public Bitmap getBlurredWallpaper() {
+                return blurredBackdrop;
+            }
+        });
+        if (recommendationData != null) recommendationsView.bind(recommendationData);
+        return recommendationsView.root;
+    }
+
+    @Override public void bindRecommendationsView() {
+        if (recommendationsView != null && recommendationData != null) {
+            recommendationsView.bind(recommendationData);
+        }
+    }
+
+    private void focusRecommendations() {
+        if (adapter == null || !adapter.hasRecommendations()) return;
+        cancelPendingFocusScroll();
+        int recPos = adapter.getItemCount() - 1;
+        hideGlass();
+        hideHero();
+        if (recommendationsView != null && recommendationsView.root.getParent() == grid) {
+            recommendationsView.focusFirstPoster();
+            int top = recommendationsView.root.getTop();
+            if (top > 0) grid.smoothScrollBy(0, top);
+            return;
+        }
+        GridLayoutManager lm = (GridLayoutManager) grid.getLayoutManager();
+        if (lm != null) lm.scrollToPositionWithOffset(recPos, 0);
+        grid.post(() -> {
+            if (recommendationsView != null) recommendationsView.focusFirstPoster();
+        });
     }
 
     /**
