@@ -103,45 +103,25 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
     }
 
     private android.graphics.drawable.Drawable makePanelBackground() {
-        final float rad = dp(26);
+        final float rad = dp(24);
         return new android.graphics.drawable.Drawable() {
-            private final android.graphics.Paint blurP = new android.graphics.Paint(
-                    android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
             private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Path clip = new android.graphics.Path();
             private final android.graphics.RectF rf = new android.graphics.RectF();
-            private final android.graphics.Rect src = new android.graphics.Rect();
-            private final int[] loc = new int[2];
 
             @Override
             public void draw(android.graphics.Canvas c) {
-                android.graphics.Rect b = getBounds();
-                rf.set(b);
-                android.graphics.Bitmap blurred = activity.getBlurredBackdrop();
-                View decor = activity.getWindow().getDecorView();
-                if (blurred != null && !blurred.isRecycled() && decor.getWidth() > 0 && decor.getHeight() > 0) {
-                    panel.getLocationOnScreen(loc);
-                    android.graphics.RectF onScreen = new android.graphics.RectF(
-                            loc[0] + b.left, loc[1] + b.top, loc[0] + b.right, loc[1] + b.bottom);
-                    DockDecoration.mapCenterCropRect(onScreen, decor.getWidth(), decor.getHeight(), blurred, src);
-                    clip.reset();
-                    clip.addRoundRect(rf, rad, rad, android.graphics.Path.Direction.CW);
-                    c.save();
-                    c.clipPath(clip);
-                    c.drawBitmap(blurred, src, rf, blurP);
-                    c.restore();
-                }
+                rf.set(getBounds());
                 p.setShader(null);
                 p.setStyle(android.graphics.Paint.Style.FILL);
-                p.setColor(0x990D121D);
+                p.setColor(0xEE0B0F18);
                 c.drawRoundRect(rf, rad, rad, p);
                 p.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.bottom,
-                        0x2EFFFFFF, 0x0DFFFFFF, android.graphics.Shader.TileMode.CLAMP));
+                        0x22FFFFFF, 0x06FFFFFF, android.graphics.Shader.TileMode.CLAMP));
                 c.drawRoundRect(rf, rad, rad, p);
                 p.setShader(null);
                 p.setStyle(android.graphics.Paint.Style.STROKE);
                 p.setStrokeWidth(Math.max(1f, density));
-                p.setColor(0x38FFFFFF);
+                p.setColor(0x40FFFFFF);
                 c.drawRoundRect(rf, rad, rad, p);
             }
 
@@ -153,13 +133,13 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
 
     void show() {
         popup.showAtLocation(activity.getWindow().getDecorView(),
-                (rtl ? Gravity.START : Gravity.END) | Gravity.TOP, dp(56), dp(122));
+                (rtl ? Gravity.START : Gravity.END) | Gravity.CENTER_VERTICAL, dp(56), 0);
 
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) container.getLayoutParams();
             params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-            params.dimAmount = 0.25f;
+            params.dimAmount = 0.50f;
             activity.getWindowManager().updateViewLayout(container, params);
         }
 
@@ -244,7 +224,7 @@ final class QuickAccessDialog implements View.OnClickListener, View.OnFocusChang
 
         AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
         boolean isMuted = am != null && (am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0);
-        View dnd = createTile(ID_DND, R.drawable.ic_moon, 0xFFBF5AF2, "Audio Mute", isMuted ? "Muted" : "Sound On", false, 0);
+        View dnd = createTile(ID_DND, R.drawable.ic_volume, 0xFFBF5AF2, "Audio Mute", isMuted ? "Muted" : "Sound On", false, 0);
         dndStatusText = (TextView) ((ViewGroup) ((ViewGroup) dnd).getChildAt(1)).getChildAt(1);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(58), 1f);
         dlp.setMarginEnd(dp(4));
