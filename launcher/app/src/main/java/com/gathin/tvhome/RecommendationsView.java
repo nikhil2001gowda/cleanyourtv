@@ -310,23 +310,12 @@ final class RecommendationsView {
 
             container.addView(posterBox, new LinearLayout.LayoutParams(w, h));
 
-            TextView titleTv = new TextView(activity);
-            titleTv.setTextColor(0xD9FFFFFF);
-            titleTv.setTextSize(11.5f);
-            titleTv.setMaxLines(1);
-            titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            titleLp.topMargin = Math.round(6 * d);
-            container.addView(titleTv, titleLp);
-
-            return new Holder(container, img, topLeftBadge, topRightBadge, focusRing, titleTv);
+            return new Holder(container, img, topLeftBadge, topRightBadge, focusRing);
         }
 
         @Override
         public void onBindViewHolder(@NonNull Holder h, int position) {
             RecommendationFetcher.MediaItem item = items.get(position);
-            h.titleTv.setText(item.title);
             h.img.setImageDrawable(null);
             h.img.setTag(item.posterUrl());
             fetcher.loadBitmap(item.posterUrl(), bmp -> {
@@ -352,7 +341,6 @@ final class RecommendationsView {
             h.itemView.setOnFocusChangeListener((v, hasFocus) -> {
                 if (hasFocus) listener.onPosterFocused(rowRoot);
                 h.focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
-                h.titleTv.setTextColor(hasFocus ? Color.WHITE : 0xB3FFFFFF);
                 v.animate()
                         .scaleX(hasFocus ? 1.07f : 1f)
                         .scaleY(hasFocus ? 1.07f : 1f)
@@ -388,15 +376,13 @@ final class RecommendationsView {
             final TextView topLeftBadge;
             final TextView topRightBadge;
             final View focusRing;
-            final TextView titleTv;
 
-            Holder(View itemView, ImageView img, TextView tl, TextView tr, View ring, TextView title) {
+            Holder(View itemView, ImageView img, TextView tl, TextView tr, View ring) {
                 super(itemView);
                 this.img = img;
                 this.topLeftBadge = tl;
                 this.topRightBadge = tr;
                 this.focusRing = ring;
-                this.titleTv = title;
             }
         }
     }
