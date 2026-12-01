@@ -148,13 +148,14 @@ public final class RecommendationFetcher {
         public final List<MediaItem> topSeries;
         public final List<MediaItem> upcomingMovies;
         public final List<MediaItem> upcomingSeries;
+        public final List<MediaItem> upcomingMore;
         final long fetchedAt;
 
         HomeData(String regionCode, String regionName,
                  List<MediaItem> newReleasesRow1, List<MediaItem> newReleasesRow2,
                  List<MediaItem> newReleasesRow3, List<MediaItem> topMovies,
                  List<MediaItem> topSeries, List<MediaItem> upcomingMovies,
-                 List<MediaItem> upcomingSeries) {
+                 List<MediaItem> upcomingSeries, List<MediaItem> upcomingMore) {
             this.regionCode = regionCode;
             this.regionName = regionName;
             this.newReleasesRow1 = newReleasesRow1;
@@ -164,12 +165,13 @@ public final class RecommendationFetcher {
             this.topSeries = topSeries;
             this.upcomingMovies = upcomingMovies;
             this.upcomingSeries = upcomingSeries;
+            this.upcomingMore = upcomingMore;
             this.fetchedAt = System.currentTimeMillis();
         }
 
         public boolean isEmpty() {
             return newReleasesRow1.isEmpty() && topMovies.isEmpty() && topSeries.isEmpty()
-                    && upcomingMovies.isEmpty() && upcomingSeries.isEmpty();
+                    && upcomingMovies.isEmpty() && upcomingSeries.isEmpty() && upcomingMore.isEmpty();
         }
     }
 
@@ -258,9 +260,22 @@ public final class RecommendationFetcher {
                 List<MediaItem> upMovies = fUpMovies.get();
                 List<MediaItem> upSeries = fUpSeries.get();
 
+                List<MediaItem> upMore = new ArrayList<>();
+                Set<String> seenUp = new HashSet<>();
+                for (MediaItem m : upMovies) seenUp.add("m_" + m.id);
+                for (MediaItem s : upSeries) seenUp.add("t_" + s.id);
+                if (upMovies.size() > 15) {
+                    upMore.addAll(upMovies.subList(15, upMovies.size()));
+                    upMovies = new ArrayList<>(upMovies.subList(0, 15));
+                }
+                if (upSeries.size() > 15) {
+                    upMore.addAll(upSeries.subList(15, upSeries.size()));
+                    upSeries = new ArrayList<>(upSeries.subList(0, 15));
+                }
+
                 HomeData data = new HomeData(region, regionName,
                         newRel.get(0), newRel.get(1), newRel.get(2),
-                        movies, series, upMovies, upSeries);
+                        movies, series, upMovies, upSeries, upMore);
                 if (!data.isEmpty()) {
                     cachedHome = data;
                     main.post(() -> callback.onLoaded(data));

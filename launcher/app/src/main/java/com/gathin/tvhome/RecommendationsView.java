@@ -151,10 +151,11 @@ final class RecommendationsView {
         boolean isNewReleases = (rowKind == ROW_NEW_RELEASES);
         boolean isUpcoming = (rowKind == ROW_UPCOMING);
         boolean showRank = (rowKind == ROW_MOVIES || rowKind == ROW_SERIES);
-        int posterW = Math.round((isNewReleases ? 78 : isUpcoming ? 92 : 108) * d);
-        int posterH = Math.round((isNewReleases ? 117 : isUpcoming ? 138 : 162) * d);
+        int posterW = Math.round((isNewReleases ? 78 : isUpcoming ? 104 : 108) * d);
+        int posterH = Math.round((isNewReleases ? 117 : isUpcoming ? 118 : 162) * d);
+        int gapPx = Math.round((isUpcoming ? 16 : 14) * d);
 
-        PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, showRank, posterW, posterH);
+        PosterAdapter adapter = new PosterAdapter(activity, fetcher, listener, root, showRank, posterW, posterH, gapPx);
         if (rowKind == ROW_NEW_RELEASES) adapter.setOnUpFromRow(listener::onNavigateUpFromTopRow);
 
         RecyclerView rv = new RecyclerView(activity);
@@ -173,7 +174,7 @@ final class RecommendationsView {
         RecyclerView rvTertiary = null;
         PosterAdapter adapterTertiary = null;
         if (isUpcoming || isNewReleases) {
-            adapterSecondary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH);
+            adapterSecondary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH, gapPx);
             rvSecondary = new RecyclerView(activity);
             rvSecondary.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
             rvSecondary.setAdapter(adapterSecondary);
@@ -186,9 +187,8 @@ final class RecommendationsView {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rv2Lp.topMargin = Math.round(4 * d);
             root.addView(rvSecondary, rv2Lp);
-        }
-        if (isNewReleases) {
-            adapterTertiary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH);
+
+            adapterTertiary = new PosterAdapter(activity, fetcher, listener, root, false, posterW, posterH, gapPx);
             rvTertiary = new RecyclerView(activity);
             rvTertiary.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
             rvTertiary.setAdapter(adapterTertiary);
@@ -231,6 +231,10 @@ final class RecommendationsView {
                 holder.adapterSecondary.setRegionCode(data.regionCode);
                 holder.adapterSecondary.submit(data.upcomingSeries);
             }
+            if (holder.adapterTertiary != null) {
+                holder.adapterTertiary.setRegionCode(data.regionCode);
+                holder.adapterTertiary.submit(data.upcomingMore);
+            }
         }
     }
 
@@ -242,13 +246,14 @@ final class RecommendationsView {
         private final boolean showRank;
         private final int posterW;
         private final int posterH;
+        private final int gapPx;
         private final float d;
         private String regionCode = "IN";
         private List<RecommendationFetcher.MediaItem> items = new ArrayList<>();
         private Runnable onUpFromRow;
 
         PosterAdapter(Activity activity, RecommendationFetcher fetcher, Listener listener,
-                      View rowRoot, boolean showRank, int posterW, int posterH) {
+                      View rowRoot, boolean showRank, int posterW, int posterH, int gapPx) {
             this.activity = activity;
             this.fetcher = fetcher;
             this.listener = listener;
@@ -256,6 +261,7 @@ final class RecommendationsView {
             this.showRank = showRank;
             this.posterW = posterW;
             this.posterH = posterH;
+            this.gapPx = gapPx;
             this.d = activity.getResources().getDisplayMetrics().density;
         }
 
@@ -286,7 +292,7 @@ final class RecommendationsView {
             container.setClipChildren(false);
             container.setClipToPadding(false);
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(Math.round(14 * d));
+            lp.setMarginEnd(gapPx);
             container.setLayoutParams(lp);
 
             FrameLayout posterBox = new FrameLayout(activity);
@@ -371,7 +377,7 @@ final class RecommendationsView {
             }
             h.topLeftBadge.setVisibility(View.VISIBLE);
 
-            if (item.rating > 0 && posterW >= Math.round(88 * d)) {
+            if (showRank && item.rating > 0) {
                 h.topRightBadge.setText(String.format(java.util.Locale.US, "★ %.1f", item.rating));
                 h.topRightBadge.setVisibility(View.VISIBLE);
             } else {
