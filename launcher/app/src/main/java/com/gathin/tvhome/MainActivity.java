@@ -668,29 +668,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 // 25% black tint (0x40 = 64/255 ≈ 25%) — visible on bright wallpapers, stays subtle
                 final int tintAlpha = Math.max(0x26, Math.round(0x40 * opRatio));
                 clockBlock.setBackground(new android.graphics.drawable.Drawable() {
-                    private final android.graphics.Paint blurP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
                     private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                    private final android.graphics.Path clip = new android.graphics.Path();
                     private final android.graphics.RectF rf = new android.graphics.RectF();
-                    private final android.graphics.Rect src = new android.graphics.Rect();
-                    private final int[] loc = new int[2];
 
                     @Override
                     public void draw(@NonNull android.graphics.Canvas c) {
                         android.graphics.Rect b = getBounds();
                         rf.set(b);
-                        if (blurredBackdrop != null && !blurredBackdrop.isRecycled() && root.getWidth() > 0 && root.getHeight() > 0) {
-                            clockBlock.getLocationInWindow(loc);
-                            android.graphics.RectF onScreen = new android.graphics.RectF(
-                                    loc[0] + b.left, loc[1] + b.top, loc[0] + b.right, loc[1] + b.bottom);
-                            DockDecoration.mapCenterCropRect(onScreen, root.getWidth(), root.getHeight(), blurredBackdrop, src);
-                            clip.reset();
-                            clip.addRoundRect(rf, cardRad, cardRad, android.graphics.Path.Direction.CW);
-                            c.save();
-                            c.clipPath(clip);
-                            c.drawBitmap(blurredBackdrop, src, rf, blurP);
-                            c.restore();
-                        }
                         p.setShader(null);
                         p.setStyle(android.graphics.Paint.Style.FILL);
                         p.setColor(tintAlpha << 24);

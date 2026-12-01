@@ -213,17 +213,6 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     private void drawBand(Canvas c, RectF r, float rad, int topAlpha, int botAlpha) {
         if (lightGlass) {
-            if (blurred != null && !blurred.isRecycled() && screenW > 0 && screenH > 0) {
-                RectF onScreen = new RectF(r.left + curParentX, r.top + curParentY,
-                        r.right + curParentX, r.bottom + curParentY);
-                mapCenterCropRect(onScreen, screenW, screenH, blurred, srcRect);
-                clipPath.reset();
-                clipPath.addRoundRect(r, rad, rad, Path.Direction.CW);
-                c.save();
-                c.clipPath(clipPath);
-                c.drawBitmap(blurred, srcRect, r, blurPaint);
-                c.restore();
-            }
             // 25% black tint (0x40 = 64/255 ≈ 25%) — visible on bright wallpapers, stays subtle
             int tintAlpha = Math.max(0x26, Math.round(0x40 * (opacity / 100f)));
             band.setShader(null);
