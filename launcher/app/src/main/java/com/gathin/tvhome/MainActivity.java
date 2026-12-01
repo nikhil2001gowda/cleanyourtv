@@ -1825,6 +1825,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } catch (Throwable ignored) {
         }
         System.gc();
+        android.app.ActivityManager.RunningAppProcessInfo state = new android.app.ActivityManager.RunningAppProcessInfo();
+        android.app.ActivityManager.getMyMemoryState(state);
+        if (MemoryTrimPolicy.shouldRelease(state.lastTrimLevel, started)) onTrimMemory(state.lastTrimLevel);
     }
 
     /**

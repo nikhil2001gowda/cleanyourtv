@@ -363,6 +363,24 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   ten Amazon packages are protected, which
   [`examples/amazon-fire-tv-stick-4k-2018/debloat.txt`](../examples/amazon-fire-tv-stick-4k-2018/debloat.txt)
   lists, with the same DNS fallback for their endpoints.
+- **`pm disable-user` answers `Warning! This command is illegal!`**, and `pm list packages -d` stays
+  empty afterwards, so the whole list changed nothing. Seen on every SEI Robotics build here: the
+  [waipu.tv Stick](devices/waipu-tv-stick.md) (SEI700WP, Android 11), the
+  [waipu.tv Box](devices/waipu-tv-box.md) (SEID00BWP, Android 14), the NetTV
+  [SEI700NTV](devices/nettv-sei700ntv.md) (Android 14), the
+  [Nokia Streaming Box 8000](../examples/nokia-streaming-box-8000/README.md) (SEI600NK4, Android TV 14,
+  `UKG3.240613.001`) and the [TiVo Stream 4K](../examples/tivo-stream-4k/README.md) (SEI400TV, Android
+  TV 12, `SC.1272`). `/system/bin/pm` there is a two-line forward to `cmd package "$@"`, and the
+  refusal is in the vendor's patched `PackageManagerService`: `pm disable`, `pm disable-until-used`
+  and `pm hide` are refused too, and `pm uninstall --user 0` is refused for its core apps.
+  Unlike the Fire OS 5 box above, this firmware leaves a route. Per package,
+  `pm suspend --user 0 <package>`, `cmd appops set <package> RUN_ANY_IN_BACKGROUND ignore` and
+  `am force-stop <package>` all work, and they survive a reboot (checked on the Nokia box, the TiVo
+  and the waipu.tv Stick; not yet on the waipu.tv Box). Undo with `pm unsuspend --user 0 <package>`
+  and `cmd appops reset --user 0 <package>`. It is weaker than disabling - a suspended package still
+  receives its boot broadcasts, so some come back after every boot and need another `am force-stop` -
+  and `tools/disable.sh` records the packages and disables none, which is why those folders print
+  their own Apply and Undo loops rather than reverting through `tools/restore.sh`.
 - **`pm disable <package>/<class>` is refused with `Shell cannot change component state`**, the
   `SecurityException` you get when you try to keep a package and switch off only its Home activity or
   boot receiver. The notes here have it for setupwraith's `.RecoveryActivity` (TCL G08, Chromecast with
@@ -604,6 +622,22 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   launcher that cannot be installed, not the lists. If the `Failure [...]` line names
   `INSTALL_FAILED_VERIFICATION_FAILURE` instead, that is the bullet above - the firmware's installer
   verifier, not the API level.
+- **`pm install` fails with `Requested internal only, but not enough space`**, seen on a Hitachi
+  CDH-LE32SMART21 (TCL C06, 2.5 GB `/data`, 93% full), a Sony KD-55X80J and KD-65X80J (`/data` 99%
+  full) and the second TCL 32S5400A unit (2.7 GB `/data`, 500 MB reserve): the partition is small on
+  this class of set and Android refuses the install rather than filling it. Read the reserve before
+  blaming the APK. `dumpsys devicestoragemonitor` on the TCL unit shows a fixed `lowBytes=524288000`,
+  and every install below it fails, `launcher/build-and-install.sh` included; the Hitachi unit's
+  `sys_storage_threshold_percentage` is 10, so about 270 MB of its 2.5 GB is held back.
+  `tools/tv.py 'pm trim-caches 4G'` frees the app caches and was enough there and on the KD-65X80J
+  (~450 MB), but it wants its suffix (`1G`, `4G`; a bare number answers `Invalid suffix` on a Whaley
+  WTV55K1) and freed only ~100 MB on the Hitachi unit, where the owner had to uninstall user apps he
+  did not want (~470 MB, none of them in that list). `build-and-install.sh` installs the APK on its own
+  for this reason, so a refused install leaves the stock launcher enabled and Home untouched, and it
+  reports only `pm install failed; the stock launcher was left untouched`. On a set whose shell has no
+  `CLEAR_APP_CACHE` permission (a Xiaomi MiTV4-ANSM0 on Android 6 refuses `pm trim-caches` with a
+  `SecurityException`), clear the cache from the TV's own Settings instead. TGuard's "TV storage Low"
+  popup reads the same monitor and still appeared once with `com.tcl.guard` disabled.
 - **App info opens half-width with a dark rectangle** from a tile's long-press menu on a TCL G07
   (`55P61B`, Android 11, [#1696](https://github.com/Gathin23/cleanyourtv/issues/1696)). The TV's
   `AppManagementActivity` renders the same way when opened by the standard
@@ -781,6 +815,30 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   `com.heytap.tv.launcher` (stock, do not overwrite) and `com.oppo.tv.launcher2`. The list is at
   [`examples/oppo-k9-55-oppocnm632/`](../examples/oppo-k9-55-oppocnm632/) and the full note is
   `docs/devices/oppo-k9-55-oppocnm632.md`.
+- **`set-home-activity` answers `cannot be home on user 0` and no app takes Home at all**, seen on
+  two China-market Coocaa builds (`com.tianci.*` / `com.coocaa.*`, both Android 8.0): a Skyworth
+  8R40_K5C (Realtek `rtd285x`) and a Skyworth 8N05 Q30 (`sky8N05`, Novatek NT72671). It is the
+  message the two Xiaomi entries above report, from a different cause. `cmd package
+  resolve-activity -c android.intent.category.HOME` answers "No activity found" on the 8R40 unit -
+  that firmware ships no package declaring HOME, the stock launcher included - and the home page is
+  started by `com.tianci.system` from `persist.service.homepage.pkg` / `.cls`. Those props do take a
+  third-party launcher at runtime, but they are rewritten at every boot from `DEFAULT_HOMEPAGE` in
+  the read-only `/system/pcfg/<board>/config/general_config.xml`, and which home actually launches
+  comes from `/system/etc/bootintent.xml`, so a change lasts one power cycle and making it stick
+  needs root. Disabling `com.tianci.movieplatform` is not the way round it: it leaves a black screen
+  with `sys.boot_completed` never set on the 8R40 unit, and the 8N05 session left it alone because
+  an owner on the same firmware family got that from one disable, so the set then needs a factory
+  reset. The accessibility redirect is out as well: the 8N05 build binds no third-party
+  accessibility service (the `enabled_accessibility_services` write is accepted, `dumpsys
+  accessibility` still reports `services:{}`, and there is no accessibility settings screen to bind
+  one from). What is left is what the 8R40 note prints: keep the stock launcher installed and
+  enabled and open another launcher from My Apps, and on that unit an injected `KEYCODE_HOME` is
+  ignored by the stock home while `am start -a android.intent.action.MAIN -c
+  android.intent.category.HOME` does bring a sideloaded launcher forward. The refusal belongs to the
+  Android 8.0 firmware line rather than to the brand - the Android 11 Coocaa unit in
+  [#417](https://github.com/Gathin23/cleanyourtv/issues/417) accepted `set-home-activity` - so read
+  the build before writing the set off. Full notes:
+  [8R40_K5C](devices/skyworth-8r40-k5c.md) and [8N05 Q30](devices/skyworth-8n05-q30.md).
 - **The new launcher still doesn't own Home** after the stock one is disabled, seen on Google TV
   (Xiaomi MiTV-MOOR2). Another system app answers HOME: `com.google.android.tungsten.setupwraith`,
   with `.MainActivity` at intent-filter priority 4 and `.RecoveryActivity` at priority 1. You
@@ -1274,6 +1332,22 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   cannot know about, so after a big update compare `tools/tv.py 'pm list packages'` with the list
   once by hand. On a TV whose list disables the updater, this only happens when you install an
   update on purpose: enable the updater, update, `check.py --fix`, disable it again.
+- **PatchWall is back at power-on weeks after it was disabled (Xiaomi)**, with no firmware update in
+  between: seen on 27 Nov 2026 on a Redmi MiTV-MOOQ3 (Android TV 11, `RTM4.220307.164.8237`,
+  [list](../examples/redmi-mitv-mooq3/debloat.txt)), when PatchWall 4.21.151 arrived. Xiaomi's own app
+  updater, `com.xiaomi.mitv.updateservice` (system uid, holds `INSTALL_PACKAGES`, logs as
+  `PatchWallUpdateService`), asks `in.tv.global.mi.com/atv/appstore/homeupgrade` and `/appstore/upgrade`
+  at boot and every hour (alarms `ScheduleMgr$Home`, `$Hourly`, `$Device` and `$Guard`), sending a device
+  ID, and silently installs what they offer: PatchWall (`com.mitv.tvhome.atv`), Xiaomi TV+
+  (`com.mitv.tvhome.mitvplus`), Mi Channels (`com.mitv.tvhome.michannel`) and others. Installing an update
+  over a disabled app turns it back on, so PatchWall takes Home again. Play Store updates skip disabled
+  apps; this updater does not. To tell, `tools/tv.py 'dumpsys package com.mitv.tvhome.atv | grep -E
+  "lastUpdateTime|installerPackageName"'`: a `lastUpdateTime` after the day of the cleanup, with the
+  updater as installer, is this. TV Settings shows no Disable button for PatchWall while it is enabled, so
+  there is no fix from the remote alone. Over ADB: disable PatchWall again
+  (`tools/tv.py 'pm disable-user --user 0 com.mitv.tvhome.atv'`, or `check.py --fix` with the list).
+  Disabling the updater as well stops it for good, but it also stops firmware updates; enable it again to
+  check for one, as in the bullet above.
 - **The TV opens Live TV by itself at every power-on**, often on a "please scan channels" screen, with
   the new launcher already Home: seen on an ERGO DVB92YC (Changhong AI PONT, `redwood`, MT5867,
   Android TV 14, `UKNV.260514.001`). `logcat -b events -d | grep wm_set_resumed_activity` after a
@@ -1938,6 +2012,12 @@ A [Sony KD-55X9000H PA-firmware follow-up](devices/sony-kd-55x9000h.md#later-rem
 The same setup works on a Google TV Streamer (YouTube is a global key to launcherx there) and on a Philips Google
 TV TA5, with one more step on the Philips: see the next entry.
 
+A Xiaomi MiTV-MZTU0 (Google TV 14, #3360) had the YouTube button, Home, the Settings button and the ramp together
+with no key helper bound at all: launcherx enabled for the YouTube button but kept out of the background with
+two app-ops, Xiaomi's `com.xiaomi.tvqs.overseas.y24` enabled for the Settings button, and Google TV's home sent
+back by a separate helper that filters no keys
+([the MZTU0 notes](devices/xiaomi-tv-a-pro-43.md#the-remotes-buttons-with-no-key-helper-bound-28-november-2026)).
+
 ## App buttons stopped working after launcherx was re-enabled for the redirect
 
 - **Netflix, YouTube and Prime Video did nothing once launcherx was enabled again**, while they worked with it
@@ -2580,6 +2660,19 @@ boot-time calls go out (about two minutes in, here). Keep `always_on_vpn_lockdow
 drops every packet until the VPN is up, and a TV whose app fails to start stays offline, with no screen
 that says why. Undo:
 `tools/tv.py 'settings delete secure always_on_vpn_app; settings delete secure always_on_vpn_lockdown'`.
+
+Always-on can still lose the app at boot for another reason: the app keeps a file open on shared storage while
+Android unmounts it. Seen with personalDNSfilter (1.50.61.5, local VPN, always-on) on a Xiaomi TV Box S 3rd
+gen (MiTV-AFMU0, Google TV 14, `V816.0.11.0.UZFAABX`, 1.9 GB). The box mounts `/storage/emulated` at boot,
+then unmounts and mounts it again around `BOOT_COMPLETED`, and before the unmount vold kills every process that
+holds a file there open: `vold: Found symlink /proc/<pid>/fd/<n> referencing
+/storage/emulated/0/Android/data/<package>/...`, then `Process <package> (pid <pid>) has died`. Here the file
+was the app's DNS traffic log (`.../log/trafficlog/trafficlog_0.log`). It was killed three times in 16 s and
+did not come back: no process, no `tun0`, and the TV ran unfiltered. With the traffic log off
+(`enableTrafficLog = false` in its `dnsfilter.conf`) vold no longer killed it, and the VPN came up on every
+later reboot. Right after a reboot, `tools/tv.py 'logcat -d -b all' | grep -E 'Found symlink|has died'` shows
+whether this is what happened. An app that keeps a file open under `Android/data` while the TV boots can be
+killed the same way.
 
 ## The home screen reads about 40 ms and every tuning change lands inside the noise
 
