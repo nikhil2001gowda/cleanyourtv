@@ -79,8 +79,16 @@ final class RecommendationsView {
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
+        root.setClipChildren(true);
+        root.setClipToPadding(true);
+        root.setClipToOutline(true);
+        final float cardRad = 18 * d;
+        root.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cardRad);
+            }
+        });
         RecyclerView.LayoutParams rootLp = new RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rootLp.topMargin = Math.round((rowKind == ROW_MOVIES ? 18 : 10) * d);
@@ -89,10 +97,10 @@ final class RecommendationsView {
 
         GradientDrawable panelBg = new GradientDrawable();
         panelBg.setColor(0x940B0F18);
-        panelBg.setCornerRadius(18 * d);
+        panelBg.setCornerRadius(cardRad);
         panelBg.setStroke(Math.max(1, Math.round(d)), 0x2EFFFFFF);
         root.setBackground(panelBg);
-        root.setPadding(Math.round(18 * d), Math.round(12 * d), Math.round(18 * d), Math.round(12 * d));
+        root.setPadding(Math.round(14 * d), Math.round(12 * d), Math.round(14 * d), Math.round(12 * d));
 
         // Row header
         LinearLayout header = new LinearLayout(activity);
@@ -140,11 +148,11 @@ final class RecommendationsView {
         RecyclerView rv = new RecyclerView(activity);
         rv.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
         rv.setAdapter(adapter);
-        rv.setClipChildren(false);
+        rv.setClipChildren(true);
         rv.setClipToPadding(false);
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        rv.setPadding(Math.round(4 * d), Math.round(4 * d), Math.round(4 * d), Math.round(4 * d));
+        rv.setPadding(Math.round(6 * d), Math.round(6 * d), Math.round(6 * d), Math.round(6 * d));
         root.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -155,11 +163,11 @@ final class RecommendationsView {
             rvSecondary = new RecyclerView(activity);
             rvSecondary.setLayoutManager(new LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false));
             rvSecondary.setAdapter(adapterSecondary);
-            rvSecondary.setClipChildren(false);
+            rvSecondary.setClipChildren(true);
             rvSecondary.setClipToPadding(false);
             rvSecondary.setOverScrollMode(View.OVER_SCROLL_NEVER);
             rvSecondary.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-            rvSecondary.setPadding(Math.round(4 * d), Math.round(6 * d), Math.round(4 * d), Math.round(4 * d));
+            rvSecondary.setPadding(Math.round(6 * d), Math.round(6 * d), Math.round(6 * d), Math.round(6 * d));
             LinearLayout.LayoutParams rv2Lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rv2Lp.topMargin = Math.round(4 * d);
